@@ -1,0 +1,110 @@
+"use client";
+
+import { useState } from "react";
+import { Clock, Calendar, CircleCheck, ChevronRight } from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
+
+interface Task {
+  id: string;
+  title: string;
+  project_id: string | null;
+  status: string;
+  due_date: string | null;
+  projects?: { title: string }[] | { title: string } | null;
+}
+
+interface TodayClientProps {
+  tasks: Task[];
+}
+
+export function TodayClient({ tasks }: TodayClientProps) {
+  const [taskList, setTaskList] = useState(tasks);
+  const supabase = createClient();
+
+  const completedCount = taskList.filter((t) => t.status === "done").length;
+
+  async function toggleTask(id: string, currentStatus: string) {
+    const newStatus = currentStatus === "done" ? "todo" : "done";
+    setTaskList((prev) =>
+      prev.map((t) => (t.id === id ? { ...t, status: newStatus } : t))
+    );
+    await supabase.from("tasks").update({ status: newStatus }).eq("id", id);
+  }
+
+  return (
+    <div className="w-full max-w-[1200px] mx-auto px-margin-mobile md:px-margin-desktop py-md">
+      {/* Header */}
+      <div className="flex items-center justify-between mb-lg">
+        <div>
+          <h2 className="font-headline-lg text-headline-lg text-foreground tracking-tight mb-xs">
+            Today
+          </h2>
+          <p className="font-body-md text-body-md text-muted-foreground flex items-center gap-sm">
+            <Calendar className="w-4 h-4" />
+            {new Date().toLocaleDateString("en-US", {
+              weekday: "long",
+              month: "long",
+              day: "numeric",
+            })}
+          </p>
+        </div>
+        <div className="flex items-center gap-sm font-mono text-mono text-muted-foreground bg-surface-container-low px-sm py-xs border border-outline-variant rounded">
+          <Clock className="w-4 h-4 text-primary-container" />
+          <span>{taskList.length} tasks today</span>
+        </div>
+      </div>
+
+      {/* Tasks */}
+      {taskList.length === 0 ? (
+        <div className="surface-1 rounded-lg p-lg text-center">
+          <p className="text-muted-foreground font-body-md text-body-md">
+            No tasks due today. Enjoy your free time.
+          </p>
+        </div>
+      ) : (
+        <div className="surface-1 rounded-lg overflow-hidden">
+          <div className="px-md py-sm border-b border-outline-variant bg-surface-container-low flex items-center justify-between">
+            <h3 className="font-headline-md text-headline-md text-foreground font-medium">
+              Tasks
+            </h3>
+            <span className="font-label-md text-label-md text-muted-foreground">
+              {completedCount}/{taskList.length}
+            </span>
+          </div>
+          <div className="p-sm flex flex-col gap-xs">
+            {taskList.map((task) => (
+              <div
+                key={task.id}
+                className="flex items-center gap-sm p-sm rounded hover:bg-surface-container-high transition-colors cursor-pointer group"
+                onClick={() => toggleTask(task.id, task.status)}
+              >
+                <CircleCheck
+                  className={`w-5 h-5 shrink-0 ${
+                    task.status === "done"
+                      ? "text-primary fill-primary/20"
+                      : "text-outline-variant hover:text-primary"
+                  }`}
+                />
+                <div className="flex-1 min-w-0">
+                  <p
+                    className={`font-body-md text-body-md ${
+                      task.status === "done"
+                        ? "text-muted-foreground line-through"
+                        : "text-foreground"
+                    }`}
+                  >
+                    {task.title}
+                  </p>
+                  <p className="font-label-md text-label-md text-muted-foreground">
+                    {Array.isArray(task.projects) ? task.projects[0]?.title ?? "No project" : task.projects?.title ?? "No project"}
+                  </p>
+                </div>
+                <ChevronRight className="w-4 h-4 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
