@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { Search, Folder, CheckSquare, Inbox } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 
+// ponytail: user_id fetched from auth for RLS compliance
+
 interface CommandPaletteProps {
   open: boolean;
   onOpen: () => void;
@@ -25,9 +27,17 @@ export function CommandPalette({ open, onOpen, onClose }: CommandPaletteProps) {
   const [quickAction, setQuickAction] = useState<string | null>(null);
   const [actionInput, setActionInput] = useState("");
   const [actionLoading, setActionLoading] = useState(false);
+  const [actionDueDate, setActionDueDate] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const router = useRouter();
   const supabase = createClient();
+  const [userId, setUserId] = useState<string | null>(null);
+
+  useEffect(() => {
+    supabase.auth.getUser().then(({ data: { user } }) => {
+      if (user) setUserId(user.id);
+    });
+  }, [supabase]);
 
   useEffect(() => {
     if (open) {
@@ -36,6 +46,7 @@ export function CommandPalette({ open, onOpen, onClose }: CommandPaletteProps) {
       setResults([]);
       setQuickAction(null);
       setActionInput("");
+      setActionDueDate("");
     }
   }, [open]);
 
@@ -103,19 +114,19 @@ export function CommandPalette({ open, onOpen, onClose }: CommandPaletteProps) {
     setActionLoading(true);
 
     if (quickAction === "new-task") {
-      await supabase.from("tasks").insert({ title: actionInput.trim(), status: "todo" });
+      await supabase.from("tasks").insert({ title: actionInput.trim(), status: "todo", user_id: userId, due_date: actionDueDate || null });
       onClose();
       router.push("/today");
     } else if (quickAction === "new-project") {
       const { data } = await supabase
         .from("projects")
-        .insert({ title: actionInput.trim() })
+        .insert({ title: actionInput.trim(), user_id: userId })
         .select()
         .single();
       onClose();
       if (data) router.push(`/projects/${data.id}`);
     } else if (quickAction === "quick-capture") {
-      await supabase.from("inbox_dumps").insert({ raw_text: actionInput.trim() });
+      await supabase.from("inbox_dumps").insert({ raw_text: actionInput.trim(), user_id: userId });
       onClose();
       router.push("/");
     }
@@ -192,6 +203,14 @@ export function CommandPalette({ open, onOpen, onClose }: CommandPaletteProps) {
                 {actionLoading ? "..." : "Add"}
               </button>
             </div>
+            {quickAction === "new-task" && (
+              <input
+                type="date"
+                value={actionDueDate}
+                onChange={(e) => setActionDueDate(e.target.value)}
+                className="w-full bg-surface border border-outline-variant rounded px-sm py-xs font-body-md text-body-md text-foreground focus:outline-none focus:border-primary transition-colors mt-xs"
+              />
+            )}
           </form>
         )}
 

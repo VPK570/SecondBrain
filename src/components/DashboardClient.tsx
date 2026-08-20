@@ -3,6 +3,7 @@
 import { ListChecks, Layers, RefreshCw, FileEdit, ChevronDown, Sparkles } from "lucide-react";
 import { StatCard } from "@/components/shared/StatCard";
 import { StreamItem } from "@/components/shared/StreamItem";
+import { timeAgo } from "@/lib/timeAgo";
 
 interface DashboardClientProps {
   tasksCount: number;
@@ -16,16 +17,6 @@ export function DashboardClient({ tasksCount, projectsCount, inboxDumps, weeklyD
   const maxCount = Math.max(...weeklyData, 1);
   const today = new Date().getDay();
   const todayIndex = today === 0 ? 6 : today - 1;
-
-  function timeAgo(dateStr: string) {
-    const diff = Date.now() - new Date(dateStr).getTime();
-    const mins = Math.floor(diff / 60000);
-    if (mins < 60) return `${mins}m ago`;
-    const hrs = Math.floor(mins / 60);
-    if (hrs < 24) return `${hrs}h ago`;
-    const days = Math.floor(hrs / 24);
-    return `${days}d ago`;
-  }
 
   return (
     <div className="w-full max-w-[1200px] mx-auto px-margin-mobile md:px-margin-desktop py-md">

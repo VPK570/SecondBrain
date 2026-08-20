@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { DashboardClient } from "@/components/DashboardClient";
+import { buildWeeklyDayCounts } from "@/lib/weeklyCounts";
 
 export default async function DashboardPage() {
   const supabase = await createClient();
@@ -20,18 +21,6 @@ export default async function DashboardPage() {
     supabase.from("inbox_dumps").select("id, raw_text, created_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(5),
     supabase.from("tasks").select("created_at").eq("user_id", user.id).eq("status", "done").gte("created_at", monday.toISOString()),
   ]);
-
-  // Build weekly data: count tasks per day (Mon=0..Sun=6)
-  function buildWeeklyDayCounts(tasks: { created_at: string }[]): number[] {
-    const counts = [0, 0, 0, 0, 0, 0, 0];
-    for (const t of tasks ?? []) {
-      const d = new Date(t.created_at);
-      const day = d.getDay();
-      const index = day === 0 ? 6 : day - 1;
-      counts[index]++;
-    }
-    return counts;
-  }
 
   const weeklyData = buildWeeklyDayCounts(completedTasks ?? []);
 

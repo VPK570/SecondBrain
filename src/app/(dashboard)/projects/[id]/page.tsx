@@ -9,7 +9,7 @@ export default async function ProjectPage({ params }: { params: { id: string } }
 
   const { data: project } = await supabase
     .from("projects")
-    .select("id, title")
+    .select("id, title, notes")
     .eq("id", params.id)
     .eq("user_id", user.id)
     .single();

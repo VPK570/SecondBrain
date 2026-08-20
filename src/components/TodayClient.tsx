@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Clock, Calendar, CircleCheck, ChevronRight } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { StatusChip } from "@/components/shared/StatusChip";
 
 interface Task {
   id: string;
@@ -95,8 +96,9 @@ export function TodayClient({ tasks }: TodayClientProps) {
                   >
                     {task.title}
                   </p>
-                  <p className="font-label-md text-label-md text-muted-foreground">
+                  <p className="font-label-md text-label-md text-muted-foreground flex items-center gap-xs">
                     {Array.isArray(task.projects) ? task.projects[0]?.title ?? "No project" : task.projects?.title ?? "No project"}
+                    <StatusChip status={task.status as "todo" | "in_progress" | "done"} />
                   </p>
                 </div>
                 <ChevronRight className="w-4 h-4 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
