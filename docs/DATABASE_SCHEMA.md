@@ -11,6 +11,7 @@ create table projects (
   user_id uuid references auth.users(id) on delete cascade not null,
   title text not null,
   status text default 'active' check (status in ('active', 'completed', 'archived')),
+  notes jsonb default '[]'::jsonb,
   created_at timestamp with time zone default timezone('utc'::text, now()) not null
 );
 
