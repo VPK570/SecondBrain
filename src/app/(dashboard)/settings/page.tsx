@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { User, Bell, Palette, Link, LogOut, ChevronRight } from "lucide-react";
+import { User, Bell, Palette, LogOut, ChevronRight } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 
 const sections = [
@@ -13,14 +13,7 @@ const sections = [
       { icon: Palette, label: "Appearance", description: "Theme and display settings" },
     ],
   },
-  {
-    title: "Integrations",
-    items: [
-      { icon: Link, label: "Google Calendar", description: "Sync deadlines and meetings", connected: true },
-      { icon: Link, label: "Slack", description: "Import messages and threads", connected: false },
-      { icon: Link, label: "Gemini AI", description: "AI brain dump processing", connected: true },
-    ],
-  },
+
 ];
 
 export default function SettingsPage() {

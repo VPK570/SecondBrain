@@ -28,16 +28,12 @@ export function CommandPalette({ open, onOpen, onClose }: CommandPaletteProps) {
   const [actionInput, setActionInput] = useState("");
   const [actionLoading, setActionLoading] = useState(false);
   const [actionDueDate, setActionDueDate] = useState("");
+  const [actionProject, setActionProject] = useState("");
+  const [projects, setProjects] = useState<{ id: string; title: string }[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
   const router = useRouter();
   const supabase = createClient();
   const [userId, setUserId] = useState<string | null>(null);
-
-  useEffect(() => {
-    supabase.auth.getUser().then(({ data: { user } }) => {
-      if (user) setUserId(user.id);
-    });
-  }, [supabase]);
 
   useEffect(() => {
     if (open) {
@@ -47,8 +43,22 @@ export function CommandPalette({ open, onOpen, onClose }: CommandPaletteProps) {
       setQuickAction(null);
       setActionInput("");
       setActionDueDate("");
+      setActionProject(localStorage.getItem("last_project_id") ?? "");
+      supabase.auth.getUser().then(({ data: { user } }) => {
+        if (user) {
+          setUserId(user.id);
+          supabase
+            .from("projects")
+            .select("id, title")
+            .eq("user_id", user.id)
+            .order("title")
+            .then(({ data }) => {
+              if (data) setProjects(data);
+            });
+        }
+      });
     }
-  }, [open]);
+  }, [open, supabase]);
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -114,7 +124,8 @@ export function CommandPalette({ open, onOpen, onClose }: CommandPaletteProps) {
     setActionLoading(true);
 
     if (quickAction === "new-task") {
-      await supabase.from("tasks").insert({ title: actionInput.trim(), status: "todo", user_id: userId, due_date: actionDueDate || null });
+      await supabase.from("tasks").insert({ title: actionInput.trim(), status: "todo", user_id: userId, due_date: actionDueDate || null, project_id: actionProject || null });
+      if (actionProject) localStorage.setItem("last_project_id", actionProject);
       onClose();
       router.push("/today");
     } else if (quickAction === "new-project") {
@@ -204,12 +215,24 @@ export function CommandPalette({ open, onOpen, onClose }: CommandPaletteProps) {
               </button>
             </div>
             {quickAction === "new-task" && (
-              <input
-                type="date"
-                value={actionDueDate}
-                onChange={(e) => setActionDueDate(e.target.value)}
-                className="w-full bg-surface border border-outline-variant rounded px-sm py-xs font-body-md text-body-md text-foreground focus:outline-none focus:border-primary transition-colors mt-xs"
-              />
+              <>
+                <select
+                  value={actionProject}
+                  onChange={(e) => setActionProject(e.target.value)}
+                  className="w-full bg-surface border border-outline-variant rounded px-sm py-xs font-body-md text-body-md text-foreground focus:outline-none focus:border-primary transition-colors mt-xs"
+                >
+                  <option value="">No project</option>
+                  {projects.map((p) => (
+                    <option key={p.id} value={p.id}>{p.title}</option>
+                  ))}
+                </select>
+                <input
+                  type="date"
+                  value={actionDueDate}
+                  onChange={(e) => setActionDueDate(e.target.value)}
+                  className="w-full bg-surface border border-outline-variant rounded px-sm py-xs font-body-md text-body-md text-foreground focus:outline-none focus:border-primary transition-colors mt-xs"
+                />
+              </>
             )}
           </form>
         )}

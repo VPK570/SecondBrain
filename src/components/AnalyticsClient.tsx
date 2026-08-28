@@ -18,10 +18,10 @@ export function AnalyticsClient({
   weeklyActive,
 }: AnalyticsClientProps) {
   const stats = [
-    { label: "Tasks Completed", value: completedCount.toString(), change: "0%", trend: "neutral" as const },
-    { label: "Active Tasks", value: activeCount.toString(), change: "0%", trend: "neutral" as const },
-    { label: "Projects", value: projectsCount.toString(), change: "0%", trend: "neutral" as const },
-    { label: "Brain Dumps", value: dumpsCount.toString(), change: "0%", trend: "neutral" as const },
+    { label: "Tasks Completed", value: completedCount.toString() },
+    { label: "Active Tasks", value: activeCount.toString() },
+    { label: "Projects", value: projectsCount.toString() },
+    { label: "Brain Dumps", value: dumpsCount.toString() },
   ];
 
   const dayLabels = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];

@@ -2,18 +2,8 @@ import { describe, it, expect } from "vitest";
 import { StatusChip } from "./StatusChip";
 
 describe("StatusChip", () => {
-  it("renders for active status", () => {
-    const chip = StatusChip({ status: "active" });
-    expect(chip).toBeDefined();
-  });
-
-  it("renders for done status", () => {
-    const chip = StatusChip({ status: "done" });
-    expect(chip).toBeDefined();
-  });
-
-  it("renders for unsure status", () => {
-    const chip = StatusChip({ status: "unsure" });
+  it("renders for todo status", () => {
+    const chip = StatusChip({ status: "todo" });
     expect(chip).toBeDefined();
   });
 
@@ -22,13 +12,8 @@ describe("StatusChip", () => {
     expect(chip).toBeDefined();
   });
 
-  it("renders for todo status", () => {
-    const chip = StatusChip({ status: "todo" });
-    expect(chip).toBeDefined();
-  });
-
-  it("renders for archived status", () => {
-    const chip = StatusChip({ status: "archived" });
+  it("renders for done status", () => {
+    const chip = StatusChip({ status: "done" });
     expect(chip).toBeDefined();
   });
 });

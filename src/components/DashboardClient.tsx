@@ -1,22 +1,72 @@
 "use client";
 
-import { ListChecks, Layers, RefreshCw, FileEdit, ChevronDown, Sparkles } from "lucide-react";
-import { StatCard } from "@/components/shared/StatCard";
+import { useState } from "react";
+import Link from "next/link";
+import {
+  AlertTriangle,
+  Calendar,
+  CheckCircle2,
+  Layers,
+  Clock,
+  ArrowRight,
+} from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
+import { formatDue } from "@/lib/formatDue";
+import { isOverdue } from "@/lib/isOverdue";
+import { groupByDay } from "@/lib/groupByDay";
+import { getProjectName } from "@/lib/getProjectName";
+import { OverdueDot } from "@/components/shared/OverdueDot";
 import { StreamItem } from "@/components/shared/StreamItem";
 import { timeAgo } from "@/lib/timeAgo";
+import { FileEdit } from "lucide-react";
+
+interface Task {
+  id: string;
+  title: string;
+  status: string;
+  priority: string | null;
+  due_date: string | null;
+  project_id: string | null;
+  projects?: { id: string; title: string }[] | { id: string; title: string } | null;
+}
 
 interface DashboardClientProps {
-  tasksCount: number;
+  overdueTasks: Task[];
+  todayTasks: Task[];
+  upcomingTasks: Task[];
+  doneTodayCount: number;
   projectsCount: number;
   inboxDumps: { id: string; raw_text: string; created_at: string }[];
   weeklyData: number[];
 }
 
-export function DashboardClient({ tasksCount, projectsCount, inboxDumps, weeklyData }: DashboardClientProps) {
+export function DashboardClient({
+  overdueTasks,
+  todayTasks,
+  upcomingTasks,
+  doneTodayCount,
+  projectsCount,
+  inboxDumps,
+  weeklyData,
+}: DashboardClientProps) {
+  const [tasks, setTasks] = useState(todayTasks);
+  const supabase = createClient();
+  const overdueCount = overdueTasks.length;
+  const todayCount = todayTasks.length;
+
   const dayLabels = ["M", "T", "W", "T", "F", "S", "S"];
   const maxCount = Math.max(...weeklyData, 1);
   const today = new Date().getDay();
   const todayIndex = today === 0 ? 6 : today - 1;
+
+  const upcomingGroups = groupByDay(upcomingTasks);
+
+  async function toggleDone(id: string, currentStatus: string) {
+    const newStatus = currentStatus === "done" ? "todo" : "done";
+    setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, status: newStatus } : t)));
+    const { error } = await supabase.from("tasks").update({ status: newStatus }).eq("id", id);
+    if (error) setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, status: currentStatus } : t)));
+  }
 
   return (
     <div className="w-full max-w-[1200px] mx-auto px-margin-mobile md:px-margin-desktop py-md">
@@ -27,27 +77,234 @@ export function DashboardClient({ tasksCount, projectsCount, inboxDumps, weeklyD
             Good Morning.
           </h2>
           <p className="font-body-md text-body-md text-muted-foreground">
-            Here is your cognitive landscape for today.
+            {overdueCount > 0
+              ? `${overdueCount} overdue task${overdueCount !== 1 ? "s" : ""} need attention`
+              : todayCount > 0
+              ? `${todayCount} task${todayCount !== 1 ? "s" : ""} on your plate today`
+              : "Nothing due today. Enjoy the calm."}
           </p>
         </div>
-        <div className="hidden sm:flex items-center gap-xs font-mono text-mono text-muted-foreground bg-surface-container-low px-sm py-xs border border-outline-variant rounded">
-          <span className="w-2 h-2 rounded-full bg-primary-container inline-block mr-xs" />
-          System Sync: Active
+        <div className="hidden sm:block font-label-md text-label-md text-muted-foreground bg-surface-container-low px-sm py-xs border border-outline-variant rounded">
+          {new Date().toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })}
         </div>
       </div>
 
-      {/* Dashboard Grid */}
+      {/* KPI Cards */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-gutter mb-lg">
+        <Link
+          href="/tasks"
+          className={`surface-1 rounded-lg p-md card-hover transition-all duration-200 ${
+            overdueCount > 0 ? "border-destructive/30" : ""
+          }`}
+        >
+          <div className="flex items-center justify-between mb-sm">
+            <AlertTriangle className={`w-5 h-5 ${overdueCount > 0 ? "text-destructive" : "text-muted-foreground"}`} />
+            {overdueCount > 0 && (
+              <span className="bg-destructive/10 text-destructive px-xs py-[2px] rounded font-label-md text-[10px]">
+                Urgent
+              </span>
+            )}
+          </div>
+          <span className={`font-headline-lg text-headline-lg font-semibold tracking-tight ${overdueCount > 0 ? "text-destructive" : "text-foreground"}`}>
+            {overdueCount}
+          </span>
+          <span className="font-body-md text-body-md text-muted-foreground mt-xs block">Overdue</span>
+        </Link>
+
+        <Link href="/today" className="surface-1 rounded-lg p-md card-hover transition-all duration-200">
+          <div className="flex items-center justify-between mb-sm">
+            <Calendar className="w-5 h-5 text-muted-foreground" />
+          </div>
+          <span className="font-headline-lg text-headline-lg text-foreground font-semibold tracking-tight">
+            {todayCount}
+          </span>
+          <span className="font-body-md text-body-md text-muted-foreground mt-xs block">Due Today</span>
+        </Link>
+
+        <div className="surface-1 rounded-lg p-md transition-all duration-200">
+          <div className="flex items-center justify-between mb-sm">
+            <CheckCircle2 className="w-5 h-5 text-primary-container" />
+          </div>
+          <span className="font-headline-lg text-headline-lg text-foreground font-semibold tracking-tight">
+            {doneTodayCount}
+          </span>
+          <span className="font-body-md text-body-md text-muted-foreground mt-xs block">Done Today</span>
+        </div>
+
+        <Link href="/projects" className="surface-1 rounded-lg p-md card-hover transition-all duration-200">
+          <div className="flex items-center justify-between mb-sm">
+            <Layers className="w-5 h-5 text-muted-foreground" />
+          </div>
+          <span className="font-headline-lg text-headline-lg text-foreground font-semibold tracking-tight">
+            {projectsCount}
+          </span>
+          <span className="font-body-md text-body-md text-muted-foreground mt-xs block">Projects</span>
+        </Link>
+      </div>
+
+      {/* Main Content Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter">
-        {/* Left Column */}
+        {/* Left Column — Task Lists */}
         <div className="lg:col-span-8 flex flex-col gap-gutter">
-          {/* Stats Bento */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-gutter">
-            <StatCard icon={ListChecks} value={tasksCount.toString()} label="Tasks to Review" badge={tasksCount > 0 ? "Pending" : undefined} />
-            <StatCard icon={Layers} value={projectsCount.toString()} label="Active Projects" />
-            <StatCard icon={RefreshCw} value="100%" label="Sync Status" showSync />
+          {/* Overdue Section */}
+          {overdueCount > 0 && (
+            <div className="surface-1 rounded-lg overflow-hidden border-destructive/20">
+              <div className="px-md py-sm border-b border-outline-variant bg-destructive/5 flex items-center justify-between">
+                <h3 className="font-headline-md text-headline-md text-foreground font-medium flex items-center gap-sm">
+                  <AlertTriangle className="w-4 h-4 text-destructive" />
+                  Overdue
+                </h3>
+                <span className="font-label-md text-label-md text-destructive">
+                  {overdueCount} task{overdueCount !== 1 ? "s" : ""}
+                </span>
+              </div>
+              <div className="divide-y divide-outline-variant/50">
+                {overdueTasks.map((task) => {
+                  const due = formatDue(task.due_date);
+                  const project = getProjectName(task, null);
+                  return (
+                    <Link
+                      key={task.id}
+                      href={`/tasks`}
+                      className="flex items-center gap-sm px-md py-sm hover:bg-surface-container-high transition-colors"
+                    >
+                      <OverdueDot />
+                      <div className="flex-1 min-w-0">
+                        <p className="font-body-md text-body-md text-foreground truncate">{task.title}</p>
+                        {project && (
+                          <p className="font-label-md text-label-md text-muted-foreground truncate">{project}</p>
+                        )}
+                      </div>
+                      <span className="font-label-md text-label-md text-destructive whitespace-nowrap">
+                        {due.text}
+                      </span>
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Today Section */}
+          <div className="surface-1 rounded-lg overflow-hidden">
+            <div className="px-md py-sm border-b border-outline-variant bg-surface-container-low flex items-center justify-between">
+              <h3 className="font-headline-md text-headline-md text-foreground font-medium flex items-center gap-sm">
+                <Calendar className="w-4 h-4 text-primary-container" />
+                Today
+              </h3>
+              <span className="font-label-md text-label-md text-muted-foreground">
+                {tasks.filter((t) => t.status === "done").length}/{tasks.length}
+              </span>
+            </div>
+            {tasks.length === 0 ? (
+              <div className="px-md py-lg text-center">
+                <p className="text-muted-foreground font-body-md text-body-md">
+                  No tasks due today.
+                </p>
+              </div>
+            ) : (
+              <div className="divide-y divide-outline-variant/50">
+                {tasks.map((task) => {
+                  const project = getProjectName(task, null);
+                  return (
+                    <div
+                      key={task.id}
+                      className="flex items-center gap-sm px-md py-sm hover:bg-surface-container-high transition-colors cursor-pointer group"
+                      onClick={() => toggleDone(task.id, task.status)}
+                    >
+                      <div
+                        className={`w-4 h-4 rounded border shrink-0 flex items-center justify-center transition-colors ${
+                          task.status === "done"
+                            ? "bg-primary-container border-primary-container"
+                            : "border-outline-variant group-hover:border-primary-container"
+                        }`}
+                      >
+                        {task.status === "done" && (
+                          <CheckCircle2 className="w-3 h-3 text-on-primary-container" />
+                        )}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p
+                          className={`font-body-md text-body-md truncate ${
+                            task.status === "done"
+                              ? "text-muted-foreground line-through"
+                              : "text-foreground"
+                          }`}
+                        >
+                          {task.title}
+                        </p>
+                      </div>
+                      {project && (
+                        <span className="font-label-md text-label-md text-muted-foreground bg-surface-container-high px-xs py-[2px] rounded truncate max-w-[120px] hidden sm:block">
+                          {project}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Right Column — Upcoming + Chart */}
+        <div className="lg:col-span-4 flex flex-col gap-gutter">
+          {/* Upcoming */}
+          <div className="surface-1 rounded-lg overflow-hidden">
+            <div className="px-md py-sm border-b border-outline-variant bg-surface-container-low flex items-center justify-between">
+              <h3 className="font-headline-md text-headline-md text-foreground font-medium flex items-center gap-sm">
+                <Clock className="w-4 h-4 text-muted-foreground" />
+                Upcoming
+              </h3>
+              <Link href="/tasks" className="font-label-md text-label-md text-primary-container hover:underline flex items-center gap-xs">
+                All <ArrowRight className="w-3 h-3" />
+              </Link>
+            </div>
+            {upcomingGroups.length === 0 ? (
+              <div className="px-md py-lg text-center">
+                <p className="text-muted-foreground font-body-md text-body-md text-sm">
+                  Nothing coming up this week.
+                </p>
+              </div>
+            ) : (
+              <div className="p-sm flex flex-col gap-md">
+                {upcomingGroups.map((group) => (
+                  <div key={group.label}>
+                    <div className="flex items-center gap-xs px-xs mb-xs">
+                      <h4 className="font-label-md text-label-md text-muted-foreground">
+                        {group.label}
+                      </h4>
+                      <span className="font-mono text-mono text-muted-foreground text-[10px] bg-surface-container-high px-xs py-[1px] rounded">
+                        {group.tasks.length}
+                      </span>
+                    </div>
+                    <div className="flex flex-col gap-xs ml-xs border-l border-outline-variant pl-sm">
+                      {group.tasks.slice(0, 3).map((task) => {
+                        const overdue = isOverdue(task.due_date, task.status);
+                        return (
+                          <Link
+                            key={task.id}
+                            href="/tasks"
+                            className="flex items-center gap-xs py-xs text-body-md text-foreground hover:text-primary transition-colors"
+                          >
+                            {overdue && <OverdueDot />}
+                            <span className="truncate">{task.title}</span>
+                          </Link>
+                        );
+                      })}
+                      {group.tasks.length > 3 && (
+                        <span className="font-label-md text-label-md text-muted-foreground">
+                          +{group.tasks.length - 3} more
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
-          {/* Weekly Density */}
+          {/* Weekly Chart */}
           <div className="surface-1 rounded-lg p-md flex flex-col">
             <div className="flex items-center justify-between mb-md">
               <h3 className="font-headline-md text-headline-md text-foreground font-medium">
@@ -57,7 +314,7 @@ export function DashboardClient({ tasksCount, projectsCount, inboxDumps, weeklyD
                 Tasks completed
               </span>
             </div>
-            <div className="grid grid-cols-7 gap-xs h-32 items-end pb-sm">
+            <div className="grid grid-cols-7 gap-xs h-24 items-end pb-xs">
               {weeklyData.map((count, i) => {
                 const height = maxCount > 0 ? `${(count / maxCount) * 100}%` : "0%";
                 const isToday = i === todayIndex;
@@ -93,44 +350,31 @@ export function DashboardClient({ tasksCount, projectsCount, inboxDumps, weeklyD
               })}
             </div>
           </div>
-        </div>
 
-        {/* Right Column - Stream */}
-        <div className="lg:col-span-4 flex flex-col">
-          <div className="surface-1 rounded-lg flex flex-col h-full max-h-[600px] overflow-hidden">
-            <div className="p-md border-b border-outline-variant flex items-center justify-between bg-surface-container-low shrink-0">
-              <h3 className="font-headline-md text-headline-md text-foreground font-medium flex items-center gap-sm">
-                <Sparkles className="w-5 h-5 text-primary-container" />
-                Stream
-              </h3>
-              <span className="font-label-md text-label-md text-muted-foreground bg-surface-container-high px-xs py-[2px] rounded">
-                AI Sorted
-              </span>
-            </div>
-            <div className="overflow-y-auto flex-1 p-sm flex flex-col gap-sm">
-              {inboxDumps.length === 0 ? (
-                <p className="text-center text-muted-foreground py-lg font-body-md text-body-md">
-                  No brain dumps yet. Start capturing ideas.
-                </p>
-              ) : (
-                inboxDumps.map((dump) => (
+          {/* Brain Dumps */}
+          {inboxDumps.length > 0 && (
+            <div className="surface-1 rounded-lg flex flex-col overflow-hidden">
+              <div className="px-md py-sm border-b border-outline-variant bg-surface-container-low flex items-center justify-between">
+                <h3 className="font-headline-md text-headline-md text-foreground font-medium">
+                  Stream
+                </h3>
+                <span className="font-label-md text-label-md text-muted-foreground bg-surface-container-high px-xs py-[2px] rounded">
+                  AI Sorted
+                </span>
+              </div>
+              <div className="overflow-y-auto max-h-[200px] p-sm flex flex-col gap-xs">
+                {inboxDumps.map((dump) => (
                   <StreamItem
                     key={dump.id}
                     icon={FileEdit}
                     source="Brain Dump"
                     time={timeAgo(dump.created_at)}
-                    title={dump.raw_text.slice(0, 80)}
+                    title={dump.raw_text.slice(0, 60)}
                   />
-                ))
-              )}
+                ))}
+              </div>
             </div>
-            <div className="p-xs border-t border-outline-variant bg-surface-container-lowest shrink-0">
-              <button className="w-full py-xs flex items-center justify-center gap-xs text-muted-foreground hover:text-foreground transition-colors font-label-md text-label-md">
-                <ChevronDown className="w-4 h-4" />
-                View All
-              </button>
-            </div>
-          </div>
+          )}
         </div>
       </div>
     </div>

@@ -1,0 +1,37 @@
+import type { LucideIcon } from "lucide-react";
+import {
+  Inbox,
+  Calendar,
+  CircleCheck,
+  BarChart3,
+  Settings,
+  Folder,
+  CheckSquare,
+} from "lucide-react";
+
+interface NavItem {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+}
+
+export const navItems: NavItem[] = [
+  { href: "/", label: "Inbox", icon: Inbox },
+  { href: "/today", label: "Today", icon: Calendar },
+  { href: "/tasks", label: "All Tasks", icon: CheckSquare },
+  { href: "/projects", label: "Projects", icon: Folder },
+  { href: "/review", label: "Review", icon: CircleCheck },
+  { href: "/analytics", label: "Analytics", icon: BarChart3 },
+];
+
+export const footerItems: NavItem[] = [
+  { href: "/settings", label: "Settings", icon: Settings },
+];
+
+export const mobileNavItems: NavItem[] = [
+  { href: "/", label: "Inbox", icon: Inbox },
+  { href: "/today", label: "Today", icon: Calendar },
+  { href: "/tasks", label: "Tasks", icon: CheckSquare },
+  { href: "/projects", label: "Projects", icon: Folder },
+  { href: "/settings", label: "Settings", icon: Settings },
+];

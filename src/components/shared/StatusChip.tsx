@@ -1,16 +1,12 @@
 interface StatusChipProps {
-  status: "active" | "completed" | "archived" | "todo" | "in_progress" | "done" | "unsure";
+  status: "todo" | "in_progress" | "done";
   size?: "sm" | "md";
 }
 
 const statusConfig = {
-  active: { label: "Active", className: "bg-primary-container/10 text-primary border-primary-container/20" },
-  completed: { label: "Done", className: "bg-primary-container/10 text-primary border-primary-container/20" },
-  archived: { label: "Archived", className: "bg-surface-container-high text-muted-foreground border-outline-variant" },
   todo: { label: "To Do", className: "bg-surface-container-high text-muted-foreground border-outline-variant" },
   in_progress: { label: "In Progress", className: "bg-primary-container/10 text-primary border-primary-container/20" },
   done: { label: "Done", className: "bg-primary-container/10 text-primary border-primary-container/20" },
-  unsure: { label: "Unsure", className: "bg-yellow-500/10 text-yellow-500 border-yellow-500/20" },
 };
 
 export function StatusChip({ status, size = "sm" }: StatusChipProps) {

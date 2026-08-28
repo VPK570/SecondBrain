@@ -3,7 +3,9 @@
 import { useState } from "react";
 import { Clock, Calendar, CircleCheck, ChevronRight } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { isOverdue } from "@/lib/isOverdue";
 import { StatusChip } from "@/components/shared/StatusChip";
+import { OverdueDot } from "@/components/shared/OverdueDot";
 
 interface Task {
   id: string;
@@ -29,7 +31,8 @@ export function TodayClient({ tasks }: TodayClientProps) {
     setTaskList((prev) =>
       prev.map((t) => (t.id === id ? { ...t, status: newStatus } : t))
     );
-    await supabase.from("tasks").update({ status: newStatus }).eq("id", id);
+    const { error } = await supabase.from("tasks").update({ status: newStatus }).eq("id", id);
+    if (error) setTaskList((prev) => prev.map((t) => (t.id === id ? { ...t, status: currentStatus } : t)));
   }
 
   return (
@@ -87,15 +90,20 @@ export function TodayClient({ tasks }: TodayClientProps) {
                   }`}
                 />
                 <div className="flex-1 min-w-0">
-                  <p
-                    className={`font-body-md text-body-md ${
-                      task.status === "done"
-                        ? "text-muted-foreground line-through"
-                        : "text-foreground"
-                    }`}
-                  >
-                    {task.title}
-                  </p>
+                  <div className="flex items-center gap-xs">
+                    {isOverdue(task.due_date, task.status) && <OverdueDot />}
+                    <p
+                      className={`font-body-md text-body-md ${
+                        task.status === "done"
+                          ? "text-muted-foreground line-through"
+                          : isOverdue(task.due_date, task.status)
+                          ? "text-destructive"
+                          : "text-foreground"
+                      }`}
+                    >
+                      {task.title}
+                    </p>
+                  </div>
                   <p className="font-label-md text-label-md text-muted-foreground flex items-center gap-xs">
                     {Array.isArray(task.projects) ? task.projects[0]?.title ?? "No project" : task.projects?.title ?? "No project"}
                     <StatusChip status={task.status as "todo" | "in_progress" | "done"} />

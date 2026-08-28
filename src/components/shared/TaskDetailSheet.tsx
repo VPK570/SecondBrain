@@ -1,7 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef, useCallback } from "react";
 import { X, FolderOpen, Calendar, Flag, Clock } from "lucide-react";
+import { BlockNoteViewRaw, useCreateBlockNote } from "@blocknote/react";
+import "@blocknote/react/style.css";
 
 interface TaskDetailSheetProps {
   open: boolean;
@@ -21,13 +23,29 @@ interface TaskDetailSheetProps {
 export function TaskDetailSheet({ open, onClose, task, projectName, onUpdate }: TaskDetailSheetProps) {
   const [title, setTitle] = useState(task.title);
   const [dueDate, setDueDate] = useState(task.due_date?.split("T")[0] ?? "");
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const parsed = task.content ? JSON.parse(task.content) : [];
+  const blocks = parsed.length > 0 ? parsed : undefined;
+
+  const editor = useCreateBlockNote({ initialContent: blocks });
+
+  const saveContent = useCallback(
+    (content: string) => {
+      if (saveTimer.current) clearTimeout(saveTimer.current);
+      saveTimer.current = setTimeout(() => {
+        onUpdate("content", JSON.parse(content));
+      }, 800);
+    },
+    [onUpdate]
+  );
 
   if (!open) return null;
 
   return (
     <>
       <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-40" onClick={onClose} />
-      <div className="fixed right-0 top-0 h-full w-full md:w-[40%] bg-[#1A1A1A] border-l border-outline-variant z-50 flex flex-col">
+      <div className="fixed right-0 top-0 h-full w-full md:w-[50%] bg-[#1A1A1A] border-l border-outline-variant z-50 flex flex-col">
         <header className="flex items-center justify-between p-md border-b border-outline-variant shrink-0">
           <div className="flex items-center gap-sm text-muted-foreground">
             <FolderOpen className="w-4 h-4" />
@@ -88,13 +106,15 @@ export function TaskDetailSheet({ open, onClose, task, projectName, onUpdate }: 
             />
           </div>
           <div>
-            <label className="font-label-md text-label-md text-muted-foreground block mb-xs">Notes</label>
-            <textarea
-              defaultValue={task.content ?? ""}
-              onBlur={(e) => onUpdate("content", e.target.value)}
-              rows={4}
-              className="w-full bg-surface-container border border-outline-variant rounded px-sm py-xs font-body-md text-body-md text-foreground focus:outline-none focus:border-primary resize-none"
-            />
+            <label className="font-label-md text-label-md text-muted-foreground block mb-xs">Description</label>
+            <div className="border border-outline-variant rounded overflow-hidden">
+              <BlockNoteViewRaw
+                editor={editor}
+                onChange={() => saveContent(JSON.stringify(editor.document))}
+                theme="dark"
+                className="min-h-[200px]"
+              />
+            </div>
           </div>
         </div>
       </div>

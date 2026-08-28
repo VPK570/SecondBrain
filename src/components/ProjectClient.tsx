@@ -2,10 +2,14 @@
 
 import { useState, useEffect } from "react";
 import { Plus, MoreHorizontal, Calendar, ArrowRight, X } from "lucide-react";
+import { DragDropContext, Droppable, Draggable, type DropResult } from "@hello-pangea/dnd";
 import { createClient } from "@/lib/supabase/client";
 import { formatDue } from "@/lib/formatDue";
+import { isOverdue } from "@/lib/isOverdue";
+import { getPriorityColor } from "@/lib/priorityColors";
 import { TaskDetailSheet } from "@/components/shared/TaskDetailSheet";
 import { StatusChip } from "@/components/shared/StatusChip";
+import { OverdueDot } from "@/components/shared/OverdueDot";
 import { ProjectNotes } from "@/components/ProjectNotes";
 
 type ViewMode = "kanban" | "list";
@@ -23,12 +27,6 @@ interface ProjectClientProps {
   project: { id: string; title: string; description?: string; notes?: string };
   initialTasks: Task[];
 }
-
-const priorityColors: Record<string, string> = {
-  high: "bg-destructive/10 text-destructive border-destructive/20",
-  medium: "bg-primary-container/10 text-primary border-primary-container/20",
-  low: "bg-surface-container-high text-muted-foreground border-outline-variant",
-};
 
 const statusLabels: Record<string, string> = {
   todo: "To Do",
@@ -61,6 +59,14 @@ export function ProjectClient({ project, initialTasks }: ProjectClientProps) {
     title: statusLabels[status] ?? status,
     tasks: tasks.filter((t) => t.status === status),
   }));
+
+  async function handleDragEnd(result: DropResult) {
+    if (!result.destination) return;
+    const { draggableId, destination } = result;
+    const newStatus = destination.droppableId;
+    setTasks((prev) => prev.map((t) => (t.id === draggableId ? { ...t, status: newStatus } : t)));
+    await supabase.from("tasks").update({ status: newStatus }).eq("id", draggableId);
+  }
 
   function openAddDialog(status: string) {
     setAddStatus(status);
@@ -160,58 +166,79 @@ export function ProjectClient({ project, initialTasks }: ProjectClientProps) {
         <>
           {/* Kanban View */}
           {view === "kanban" && (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter">
-              {columns.map((col) => (
-                <div key={col.id} className="flex flex-col">
-                  <div className="flex items-center justify-between mb-sm px-xs">
-                    <h3 className="font-headline-md text-headline-md text-foreground font-medium">
-                      {col.title}
-                    </h3>
-                    <span className="font-mono text-mono text-muted-foreground text-[11px]">
-                      {col.tasks.length}
-                    </span>
-                  </div>
-                  <div className="flex flex-col gap-sm min-h-[200px]">
-                    {col.tasks.map((task) => (
-                      <div
-                        key={task.id}
-                        onClick={() => setSelectedTask(task)}
-                        className="surface-1 rounded-lg p-md card-hover cursor-pointer group"
-                      >
-                        <div className="flex items-center justify-between mb-sm">
-                          <span
-                            className={`inline-flex items-center px-xs py-[2px] rounded border font-label-md text-[10px] ${
-                              priorityColors[task.priority ?? "low"]
-                            }`}
+            <DragDropContext onDragEnd={handleDragEnd}>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter">
+                {columns.map((col) => (
+                  <div key={col.id} className="flex flex-col">
+                    <div className="flex items-center justify-between mb-sm px-xs">
+                      <h3 className="font-headline-md text-headline-md text-foreground font-medium">
+                        {col.title}
+                      </h3>
+                      <span className="font-mono text-mono text-muted-foreground text-[11px]">
+                        {col.tasks.length}
+                      </span>
+                    </div>
+                    <Droppable droppableId={col.id}>
+                      {(provided) => (
+                        <div
+                          ref={provided.innerRef}
+                          {...provided.droppableProps}
+                          className="flex flex-col gap-sm min-h-[200px]"
+                        >
+                          {col.tasks.map((task, index) => {
+                            const overdue = isOverdue(task.due_date, task.status);
+                            return (
+                              <Draggable key={task.id} draggableId={task.id} index={index}>
+                                {(provided) => (
+                                  <div
+                                    ref={provided.innerRef}
+                                    {...provided.draggableProps}
+                                    {...provided.dragHandleProps}
+                                    onClick={() => setSelectedTask(task)}
+                                    className="surface-1 rounded-lg p-md card-hover cursor-pointer group"
+                                  >
+                                    <div className="flex items-center justify-between mb-sm">
+                                      <span
+                                        className={`inline-flex items-center px-xs py-[2px] rounded border font-label-md text-[10px] ${
+                                          getPriorityColor(task.priority ?? "low")
+                                        }`}
+                                      >
+                                        {task.priority ?? "low"}
+                                      </span>
+                                      <button className="opacity-0 group-hover:opacity-100 transition-opacity text-muted-foreground hover:text-foreground">
+                                        <MoreHorizontal className="w-4 h-4" />
+                                      </button>
+                                    </div>
+                                    <p className="font-body-md text-body-md text-foreground mb-sm">
+                                      {task.title}
+                                    </p>
+                                    <div className="flex items-center gap-sm text-muted-foreground">
+                                      {overdue && <OverdueDot />}
+                                      <Calendar className="w-3 h-3" />
+                                      <span className={`font-label-md text-label-md text-[11px] ${overdue ? "text-destructive" : ""}`}>
+                                        {formatDue(task.due_date).text}
+                                      </span>
+                                    </div>
+                                  </div>
+                                )}
+                              </Draggable>
+                            );
+                          })}
+                          {provided.placeholder}
+                          <button
+                            onClick={() => openAddDialog(col.id)}
+                            className="flex items-center justify-center gap-xs p-sm rounded border border-dashed border-outline-variant text-muted-foreground hover:text-foreground hover:border-outline transition-colors"
                           >
-                            {task.priority ?? "low"}
-                          </span>
-                          <button className="opacity-0 group-hover:opacity-100 transition-opacity text-muted-foreground hover:text-foreground">
-                            <MoreHorizontal className="w-4 h-4" />
+                            <Plus className="w-4 h-4" />
+                            <span className="font-label-md text-label-md">Add Task</span>
                           </button>
                         </div>
-                        <p className="font-body-md text-body-md text-foreground mb-sm">
-                          {task.title}
-                        </p>
-                        <div className="flex items-center gap-sm text-muted-foreground">
-                          <Calendar className="w-3 h-3" />
-                          <span className="font-label-md text-label-md text-[11px]">
-                            {formatDue(task.due_date)}
-                          </span>
-                        </div>
-                      </div>
-                    ))}
-                    <button
-                      onClick={() => openAddDialog(col.id)}
-                      className="flex items-center justify-center gap-xs p-sm rounded border border-dashed border-outline-variant text-muted-foreground hover:text-foreground hover:border-outline transition-colors"
-                    >
-                      <Plus className="w-4 h-4" />
-                      <span className="font-label-md text-label-md">Add Task</span>
-                    </button>
+                      )}
+                    </Droppable>
                   </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            </DragDropContext>
           )}
 
           {/* List View */}
@@ -224,31 +251,38 @@ export function ProjectClient({ project, initialTasks }: ProjectClientProps) {
                 <span>Due</span>
                 <span className="w-8" />
               </div>
-              {tasks.map((task) => (
-                <div
-                  key={task.id}
-                  onClick={() => setSelectedTask(task)}
-                  className="grid grid-cols-[1fr_auto_auto_auto_auto] gap-md px-md py-sm border-b border-outline-variant/50 hover:bg-surface-container-high transition-colors cursor-pointer items-center"
-                >
-                  <span className="font-body-md text-body-md text-foreground truncate">
-                    {task.title}
-                  </span>
-                  <StatusChip status={task.status as "todo" | "in_progress" | "done"} />
-                  <span
-                    className={`inline-flex items-center px-xs py-[2px] rounded border font-label-md text-[10px] ${
-                      priorityColors[task.priority ?? "low"]
-                    }`}
+              {tasks.map((task) => {
+                const due = formatDue(task.due_date);
+                const overdue = isOverdue(task.due_date, task.status);
+                return (
+                  <div
+                    key={task.id}
+                    onClick={() => setSelectedTask(task)}
+                    className="grid grid-cols-[1fr_auto_auto_auto_auto] gap-md px-md py-sm border-b border-outline-variant/50 hover:bg-surface-container-high transition-colors cursor-pointer items-center"
                   >
-                    {task.priority ?? "low"}
-                  </span>
-                  <span className="font-mono text-mono text-muted-foreground text-[11px] whitespace-nowrap">
-                    {formatDue(task.due_date)}
-                  </span>
-                  <button className="text-muted-foreground hover:text-foreground transition-colors">
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
-                </div>
-              ))}
+                    <div className="flex items-center gap-sm min-w-0">
+                      {overdue && <OverdueDot />}
+                      <span className="font-body-md text-body-md text-foreground truncate">
+                        {task.title}
+                      </span>
+                    </div>
+                    <StatusChip status={task.status as "todo" | "in_progress" | "done"} />
+                    <span
+                      className={`inline-flex items-center px-xs py-[2px] rounded border font-label-md text-[10px] ${
+                        getPriorityColor(task.priority ?? "low")
+                      }`}
+                    >
+                      {task.priority ?? "low"}
+                    </span>
+                    <span className={`font-mono text-mono text-[11px] whitespace-nowrap ${overdue ? "text-destructive" : "text-muted-foreground"}`}>
+                      {due.text}
+                    </span>
+                    <button className="text-muted-foreground hover:text-foreground transition-colors">
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           )}
 

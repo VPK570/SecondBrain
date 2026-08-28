@@ -3,29 +3,9 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
-import {
-  Inbox,
-  Calendar,
-  CircleCheck,
-  BarChart3,
-  Settings,
-  HelpCircle,
-  Plus,
-  X,
-} from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-
-const navItems = [
-  { href: "/", label: "Inbox", icon: Inbox },
-  { href: "/today", label: "Today", icon: Calendar },
-  { href: "/review", label: "Review", icon: CircleCheck },
-  { href: "/analytics", label: "Analytics", icon: BarChart3 },
-];
-
-const footerItems = [
-  { href: "/settings", label: "Settings", icon: Settings },
-  { href: "/help", label: "Help", icon: HelpCircle },
-];
+import { navItems, footerItems } from "@/lib/navConfig";
 
 export function Sidebar() {
   const pathname = usePathname();
