@@ -18,9 +18,9 @@ export default async function ProjectPage({ params }: { params: { id: string } }
 
   const { data: tasks } = await supabase
     .from("tasks")
-    .select("id, title, status, priority, due_date")
+    .select("id, title, status, priority, due_date, project_id, content")
     .eq("project_id", project.id)
     .order("created_at", { ascending: false });
 
-  return <ProjectClient project={project} initialTasks={tasks ?? []} />;
+  return <ProjectClient project={project} userId={user.id} initialTasks={tasks ?? []} />;
 }

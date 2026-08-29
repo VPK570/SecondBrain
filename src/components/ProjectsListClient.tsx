@@ -2,15 +2,15 @@
 
 import Link from "next/link";
 import { Folder, ArrowRight } from "lucide-react";
+import { useProjects, type Project } from "@/lib/queries";
 
-interface Project {
-  id: string;
-  title: string;
-  status: string;
-  created_at: string;
+interface ProjectsListClientProps {
+  userId: string;
+  initialProjects: Project[];
 }
 
-export function ProjectsListClient({ projects }: { projects: Project[] }) {
+export function ProjectsListClient({ userId, initialProjects }: ProjectsListClientProps) {
+  const { projects } = useProjects(userId, initialProjects);
   return (
     <div className="w-full max-w-[1200px] mx-auto px-margin-mobile md:px-margin-desktop py-md">
       <div className="flex items-center justify-between mb-lg">
@@ -47,7 +47,7 @@ export function ProjectsListClient({ projects }: { projects: Project[] }) {
                 {project.title}
               </h3>
               <p className="font-label-md text-label-md text-muted-foreground mt-auto">
-                {project.status} · {new Date(project.created_at).toLocaleDateString()}
+                {project.status ?? ""} · {project.created_at ? new Date(project.created_at).toLocaleDateString() : ""}
               </p>
             </Link>
           ))}

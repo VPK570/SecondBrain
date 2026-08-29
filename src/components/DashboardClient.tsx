@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -19,53 +19,46 @@ import { OverdueDot } from "@/components/shared/OverdueDot";
 import { StreamItem } from "@/components/shared/StreamItem";
 import { timeAgo } from "@/lib/timeAgo";
 import { FileEdit } from "lucide-react";
-
-interface Task {
-  id: string;
-  title: string;
-  status: string;
-  priority: string | null;
-  due_date: string | null;
-  project_id: string | null;
-  projects?: { id: string; title: string }[] | { id: string; title: string } | null;
-}
+import { useTasks, useProjects, useInboxDumps, type Task } from "@/lib/queries";
+import { buildDashboardViews } from "@/lib/dashboardViews";
 
 interface DashboardClientProps {
-  overdueTasks: Task[];
-  todayTasks: Task[];
-  upcomingTasks: Task[];
-  doneTodayCount: number;
-  projectsCount: number;
-  inboxDumps: { id: string; raw_text: string; created_at: string }[];
-  weeklyData: number[];
+  userId: string;
+  initialTasks: Task[];
+  initialProjects: { id: string; title: string; status: string }[];
+  initialInboxDumps: { id: string; raw_text: string; created_at: string }[];
 }
 
 export function DashboardClient({
-  overdueTasks,
-  todayTasks,
-  upcomingTasks,
-  doneTodayCount,
-  projectsCount,
-  inboxDumps,
-  weeklyData,
+  userId,
+  initialTasks,
+  initialProjects,
+  initialInboxDumps,
 }: DashboardClientProps) {
-  const [tasks, setTasks] = useState(todayTasks);
+  const { tasks } = useTasks(userId, initialTasks);
+  const { projects } = useProjects(userId, initialProjects);
+  const { inboxDumps } = useInboxDumps(userId, initialInboxDumps);
   const supabase = createClient();
-  const overdueCount = overdueTasks.length;
-  const todayCount = todayTasks.length;
+
+  const { overdue, today, upcoming, doneTodayCount, weeklyData, overdueCount } = useMemo(
+    () => buildDashboardViews(tasks),
+    [tasks]
+  );
+  const todayCount = today.length;
+  const projectsCount = projects.filter((p) => p.status === "active").length;
 
   const dayLabels = ["M", "T", "W", "T", "F", "S", "S"];
   const maxCount = Math.max(...weeklyData, 1);
-  const today = new Date().getDay();
-  const todayIndex = today === 0 ? 6 : today - 1;
+  const todayDow = new Date().getDay();
+  const todayIndex = todayDow === 0 ? 6 : todayDow - 1;
 
-  const upcomingGroups = groupByDay(upcomingTasks);
+  const upcomingGroups = groupByDay(upcoming);
 
   async function toggleDone(id: string, currentStatus: string) {
     const newStatus = currentStatus === "done" ? "todo" : "done";
-    setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, status: newStatus } : t)));
     const { error } = await supabase.from("tasks").update({ status: newStatus }).eq("id", id);
-    if (error) setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, status: currentStatus } : t)));
+    if (error) return;
+    // realtime will sync the cache; no local state needed
   }
 
   return (
@@ -159,7 +152,7 @@ export function DashboardClient({
                 </span>
               </div>
               <div className="divide-y divide-outline-variant/50">
-                {overdueTasks.map((task) => {
+                {overdue.map((task) => {
                   const due = formatDue(task.due_date);
                   const project = getProjectName(task, null);
                   return (
@@ -193,10 +186,10 @@ export function DashboardClient({
                 Today
               </h3>
               <span className="font-label-md text-label-md text-muted-foreground">
-                {tasks.filter((t) => t.status === "done").length}/{tasks.length}
+                {today.filter((t) => t.status === "done").length}/{today.length}
               </span>
             </div>
-            {tasks.length === 0 ? (
+            {today.length === 0 ? (
               <div className="px-md py-lg text-center">
                 <p className="text-muted-foreground font-body-md text-body-md">
                   No tasks due today.
@@ -204,7 +197,7 @@ export function DashboardClient({
               </div>
             ) : (
               <div className="divide-y divide-outline-variant/50">
-                {tasks.map((task) => {
+                {today.map((task) => {
                   const project = getProjectName(task, null);
                   return (
                     <div
