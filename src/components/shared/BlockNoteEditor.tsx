@@ -30,7 +30,8 @@ function parseInitial(value: unknown): unknown[] {
 export default function BlockNoteEditor({ initialContent, onChange }: BlockNoteEditorProps) {
   const parsed = parseInitial(initialContent);
   const blocks = parsed.length > 0 ? parsed : undefined;
-  const editor = useCreateBlockNote({ initialContent: blocks });
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const editor = useCreateBlockNote({ initialContent: blocks as any });
 
   return (
     <BlockNoteViewRaw
