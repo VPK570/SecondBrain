@@ -1,9 +1,13 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
-import { BlockNoteViewRaw, useCreateBlockNote } from "@blocknote/react";
-import "@blocknote/react/style.css";
+import dynamic from "next/dynamic";
 import { createClient } from "@/lib/supabase/client";
+
+const BlockNoteEditor = dynamic(() => import("./shared/BlockNoteEditor"), {
+  ssr: false,
+  loading: () => <div className="min-h-[400px] animate-pulse bg-surface-container-low rounded" />,
+});
 
 interface ProjectNotesProps {
   projectId: string;
@@ -14,11 +18,6 @@ export function ProjectNotes({ projectId, initialNotes }: ProjectNotesProps) {
   const [saving, setSaving] = useState(false);
   const supabase = createClient();
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const parsed = initialNotes ? JSON.parse(initialNotes) : [];
-  const blocks = parsed.length > 0 ? parsed : undefined;
-
-  const editor = useCreateBlockNote({ initialContent: blocks });
 
   const save = useCallback(
     (content: string) => {
@@ -42,12 +41,7 @@ export function ProjectNotes({ projectId, initialNotes }: ProjectNotesProps) {
           Saving...
         </div>
       )}
-      <BlockNoteViewRaw
-        editor={editor}
-        onChange={() => save(JSON.stringify(editor.document))}
-        theme="dark"
-        className="min-h-[400px]"
-      />
+      <BlockNoteEditor initialContent={initialNotes} onChange={save} />
     </div>
   );
 }

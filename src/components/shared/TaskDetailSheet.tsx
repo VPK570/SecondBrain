@@ -1,9 +1,8 @@
 "use client";
 
 import { useState, useRef, useCallback } from "react";
+import dynamic from "next/dynamic";
 import { X, FolderOpen, Calendar, Flag, Clock } from "lucide-react";
-import { BlockNoteViewRaw, useCreateBlockNote } from "@blocknote/react";
-import "@blocknote/react/style.css";
 
 interface TaskDetailSheetProps {
   open: boolean;
@@ -12,7 +11,7 @@ interface TaskDetailSheetProps {
     id: string;
     title: string;
     status: string;
-    priority: string | null;
+    priority?: string | null;
     due_date: string | null;
     content?: string | null;
   };
@@ -20,15 +19,15 @@ interface TaskDetailSheetProps {
   onUpdate: (field: string, value: unknown) => Promise<void>;
 }
 
+const BlockNoteEditor = dynamic(() => import("./BlockNoteEditor"), {
+  ssr: false,
+  loading: () => <div className="min-h-[200px] animate-pulse bg-surface-container-low rounded" />,
+});
+
 export function TaskDetailSheet({ open, onClose, task, projectName, onUpdate }: TaskDetailSheetProps) {
   const [title, setTitle] = useState(task.title);
   const [dueDate, setDueDate] = useState(task.due_date?.split("T")[0] ?? "");
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const parsed = task.content ? JSON.parse(task.content) : [];
-  const blocks = parsed.length > 0 ? parsed : undefined;
-
-  const editor = useCreateBlockNote({ initialContent: blocks });
 
   const saveContent = useCallback(
     (content: string) => {
@@ -108,12 +107,7 @@ export function TaskDetailSheet({ open, onClose, task, projectName, onUpdate }: 
           <div>
             <label className="font-label-md text-label-md text-muted-foreground block mb-xs">Description</label>
             <div className="border border-outline-variant rounded overflow-hidden">
-              <BlockNoteViewRaw
-                editor={editor}
-                onChange={() => saveContent(JSON.stringify(editor.document))}
-                theme="dark"
-                className="min-h-[200px]"
-              />
+              <BlockNoteEditor initialContent={task.content ?? ""} onChange={saveContent} />
             </div>
           </div>
         </div>

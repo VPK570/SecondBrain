@@ -13,5 +13,5 @@ export default async function ProjectsPage() {
     .eq("user_id", user.id)
     .order("created_at", { ascending: false });
 
-  return <ProjectsListClient projects={projects ?? []} />;
+  return <ProjectsListClient userId={user.id} initialProjects={projects ?? []} />;
 }

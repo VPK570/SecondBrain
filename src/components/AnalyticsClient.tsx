@@ -1,22 +1,45 @@
 "use client";
 
+import { useMemo } from "react";
+import { useTasks, useProjects, useInboxDumps } from "@/lib/queries";
+import { buildWeeklyDayCounts } from "@/lib/weeklyCounts";
+
 interface AnalyticsClientProps {
-  completedCount: number;
-  activeCount: number;
-  projectsCount: number;
-  dumpsCount: number;
-  weeklyCompleted: number[];
-  weeklyActive: number[];
+  userId: string;
+  initialTasks: { id: string; status: string; created_at: string }[];
+  initialProjects: { id: string }[];
+  initialDumps: { id: string }[];
 }
 
-export function AnalyticsClient({
-  completedCount,
-  activeCount,
-  projectsCount,
-  dumpsCount,
-  weeklyCompleted,
-  weeklyActive,
-}: AnalyticsClientProps) {
+export function AnalyticsClient({ userId, initialTasks, initialProjects, initialDumps }: AnalyticsClientProps) {
+  const { tasks } = useTasks(userId, initialTasks as never);
+  const { projects } = useProjects(userId, initialProjects as never);
+  const { inboxDumps } = useInboxDumps(userId, initialDumps as never);
+
+  const { completedCount, activeCount, weeklyCompleted, weeklyActive } = useMemo(() => {
+    const now = new Date();
+    const day = now.getDay();
+    const monday = new Date(now);
+    monday.setDate(now.getDate() - (day === 0 ? 6 : day - 1));
+    monday.setHours(0, 0, 0, 0);
+    const mondayISO = monday.toISOString();
+
+    const done = tasks.filter((t) => t.status === "done");
+    const active = tasks.filter((t) => t.status !== "done");
+    const doneThisWeek = done.filter((t) => t.created_at && t.created_at >= mondayISO);
+    const activeThisWeek = active.filter((t) => t.created_at && t.created_at >= mondayISO);
+
+    return {
+      completedCount: done.length,
+      activeCount: active.length,
+      weeklyCompleted: buildWeeklyDayCounts(doneThisWeek),
+      weeklyActive: buildWeeklyDayCounts(activeThisWeek),
+    };
+  }, [tasks]);
+
+  const projectsCount = projects.length;
+  const dumpsCount = inboxDumps.length;
+
   const stats = [
     { label: "Tasks Completed", value: completedCount.toString() },
     { label: "Active Tasks", value: activeCount.toString() },

@@ -1,38 +1,34 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo } from "react";
 import { Clock, Calendar, CircleCheck, ChevronRight } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { isOverdue } from "@/lib/isOverdue";
 import { StatusChip } from "@/components/shared/StatusChip";
 import { OverdueDot } from "@/components/shared/OverdueDot";
-
-interface Task {
-  id: string;
-  title: string;
-  project_id: string | null;
-  status: string;
-  due_date: string | null;
-  projects?: { title: string }[] | { title: string } | null;
-}
+import { useTasks, type Task } from "@/lib/queries";
 
 interface TodayClientProps {
-  tasks: Task[];
+  userId: string;
+  initialTasks: Task[];
 }
 
-export function TodayClient({ tasks }: TodayClientProps) {
-  const [taskList, setTaskList] = useState(tasks);
+export function TodayClient({ userId, initialTasks }: TodayClientProps) {
+  const { tasks, mutate } = useTasks(userId, initialTasks);
   const supabase = createClient();
+
+  const taskList = useMemo(() => {
+    const todayStr = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}-${String(new Date().getDate()).padStart(2, "0")}`;
+    const dueToday = tasks.filter((t) => t.due_date && t.due_date.startsWith(todayStr));
+    return dueToday.length > 0 ? dueToday : tasks;
+  }, [tasks]);
 
   const completedCount = taskList.filter((t) => t.status === "done").length;
 
   async function toggleTask(id: string, currentStatus: string) {
     const newStatus = currentStatus === "done" ? "todo" : "done";
-    setTaskList((prev) =>
-      prev.map((t) => (t.id === id ? { ...t, status: newStatus } : t))
-    );
     const { error } = await supabase.from("tasks").update({ status: newStatus }).eq("id", id);
-    if (error) setTaskList((prev) => prev.map((t) => (t.id === id ? { ...t, status: currentStatus } : t)));
+    if (!error) await mutate();
   }
 
   return (

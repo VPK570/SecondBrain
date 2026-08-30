@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { Search, Folder, CheckSquare, Inbox } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { useProjects } from "@/lib/queries";
 
 // ponytail: user_id fetched from auth for RLS compliance
 
@@ -34,6 +35,7 @@ export function CommandPalette({ open, onOpen, onClose }: CommandPaletteProps) {
   const router = useRouter();
   const supabase = createClient();
   const [userId, setUserId] = useState<string | null>(null);
+  const { projects: cachedProjects } = useProjects(userId ?? undefined);
 
   useEffect(() => {
     if (open) {
@@ -45,20 +47,14 @@ export function CommandPalette({ open, onOpen, onClose }: CommandPaletteProps) {
       setActionDueDate("");
       setActionProject(localStorage.getItem("last_project_id") ?? "");
       supabase.auth.getUser().then(({ data: { user } }) => {
-        if (user) {
-          setUserId(user.id);
-          supabase
-            .from("projects")
-            .select("id, title")
-            .eq("user_id", user.id)
-            .order("title")
-            .then(({ data }) => {
-              if (data) setProjects(data);
-            });
-        }
+        if (user) setUserId(user.id);
       });
     }
   }, [open, supabase]);
+
+  useEffect(() => {
+    if (cachedProjects.length) setProjects(cachedProjects.map((p) => ({ id: p.id, title: p.title })));
+  }, [cachedProjects]);
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {

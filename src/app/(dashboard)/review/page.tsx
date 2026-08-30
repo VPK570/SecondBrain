@@ -15,5 +15,5 @@ export default async function ReviewPage() {
     .neq("status", "done")
     .order("created_at", { ascending: false });
 
-  return <ReviewClient items={items ?? []} />;
+  return <ReviewClient userId={user.id} items={items ?? []} />;
 }
