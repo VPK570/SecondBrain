@@ -4,14 +4,31 @@ import { BlockNoteViewRaw, useCreateBlockNote } from "@blocknote/react";
 import "@blocknote/react/style.css";
 
 interface BlockNoteEditorProps {
-  initialContent: string;
+  // ponytail: Supabase returns jsonb as an already-parsed object/array, not a
+  // string, so accept both and normalize below.
+  initialContent: unknown;
   onChange: (json: string) => void;
+}
+
+// ponytail: content/notes are jsonb — already an object/array at runtime, not a
+// JSON string. Coerce safely; never JSON.parse an object.
+function parseInitial(value: unknown): unknown[] {
+  if (value == null || value === "") return [];
+  let v: unknown = value;
+  if (typeof value === "string") {
+    try {
+      v = JSON.parse(value);
+    } catch {
+      return [];
+    }
+  }
+  return Array.isArray(v) ? v : [];
 }
 
 // ponytail: split into its own chunk so the heavy editor isn't in the
 // tasks/projects initial bundles (next/dynamic handles the split).
 export default function BlockNoteEditor({ initialContent, onChange }: BlockNoteEditorProps) {
-  const parsed = initialContent ? JSON.parse(initialContent) : [];
+  const parsed = parseInitial(initialContent);
   const blocks = parsed.length > 0 ? parsed : undefined;
   const editor = useCreateBlockNote({ initialContent: blocks });
 
