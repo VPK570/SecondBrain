@@ -7,6 +7,7 @@ import {
   Settings,
   Folder,
   CheckSquare,
+  BookOpen,
 } from "lucide-react";
 
 interface NavItem {
@@ -20,6 +21,7 @@ export const navItems: NavItem[] = [
   { href: "/today", label: "Today", icon: Calendar },
   { href: "/tasks", label: "All Tasks", icon: CheckSquare },
   { href: "/projects", label: "Projects", icon: Folder },
+  { href: "/study", label: "Study", icon: BookOpen },
   { href: "/review", label: "Review", icon: CircleCheck },
   { href: "/analytics", label: "Analytics", icon: BarChart3 },
 ];
@@ -33,5 +35,6 @@ export const mobileNavItems: NavItem[] = [
   { href: "/today", label: "Today", icon: Calendar },
   { href: "/tasks", label: "Tasks", icon: CheckSquare },
   { href: "/projects", label: "Projects", icon: Folder },
+  { href: "/study", label: "Study", icon: BookOpen },
   { href: "/settings", label: "Settings", icon: Settings },
 ];

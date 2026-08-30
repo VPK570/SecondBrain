@@ -19,5 +19,11 @@ export default async function TasksPage() {
     .eq("user_id", user.id)
     .order("title");
 
-  return <TasksListClient tasks={tasks ?? []} projects={projects ?? []} />;
+  return (
+    <TasksListClient
+      userId={user.id}
+      initialTasks={tasks ?? []}
+      initialProjects={projects ?? []}
+    />
+  );
 }

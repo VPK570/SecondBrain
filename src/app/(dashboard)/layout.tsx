@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import type { ReactNode } from "react";
+import { SWRConfig } from "swr";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { MobileNav } from "@/components/layout/MobileNav";
 import { TopBar } from "@/components/layout/TopBar";
@@ -22,16 +23,25 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <div className="flex h-screen overflow-hidden">
-      <Sidebar />
-      <div className="flex-1 flex flex-col h-screen overflow-hidden relative">
-        <TopBar onSearchClick={() => setCmdOpen(true)} />
-        <main className="flex-1 overflow-y-auto pb-16 md:pb-0">
-          {children}
-        </main>
+    <SWRConfig
+      value={{
+        revalidateOnFocus: true,
+        dedupingInterval: 5000,
+        keepPreviousData: true,
+        focusThrottleInterval: 10000,
+      }}
+    >
+      <div className="flex h-screen overflow-hidden">
+        <Sidebar />
+        <div className="flex-1 flex flex-col h-screen overflow-hidden relative">
+          <TopBar onSearchClick={() => setCmdOpen(true)} />
+          <main className="flex-1 overflow-y-auto pb-16 md:pb-0">
+            {children}
+          </main>
+        </div>
+        <MobileNav />
+        <CommandPalette open={cmdOpen} onOpen={() => setCmdOpen(true)} onClose={() => setCmdOpen(false)} />
       </div>
-      <MobileNav />
-      <CommandPalette open={cmdOpen} onOpen={() => setCmdOpen(true)} onClose={() => setCmdOpen(false)} />
-    </div>
+    </SWRConfig>
   );
 }

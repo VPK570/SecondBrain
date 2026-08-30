@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Plus, MoreHorizontal, Calendar, ArrowRight, X } from "lucide-react";
 import { DragDropContext, Droppable, Draggable, type DropResult } from "@hello-pangea/dnd";
 import { createClient } from "@/lib/supabase/client";
@@ -11,20 +11,13 @@ import { TaskDetailSheet } from "@/components/shared/TaskDetailSheet";
 import { StatusChip } from "@/components/shared/StatusChip";
 import { OverdueDot } from "@/components/shared/OverdueDot";
 import { ProjectNotes } from "@/components/ProjectNotes";
+import { useProjectTasks, type Task } from "@/lib/queries";
 
 type ViewMode = "kanban" | "list";
 
-interface Task {
-  id: string;
-  title: string;
-  status: string;
-  priority: string | null;
-  due_date: string | null;
-  content?: string | null;
-}
-
 interface ProjectClientProps {
   project: { id: string; title: string; description?: string; notes?: string };
+  userId: string;
   initialTasks: Task[];
 }
 
@@ -34,25 +27,18 @@ const statusLabels: Record<string, string> = {
   done: "Done",
 };
 
-export function ProjectClient({ project, initialTasks }: ProjectClientProps) {
+export function ProjectClient({ project, userId, initialTasks }: ProjectClientProps) {
   const [view, setView] = useState<ViewMode>("kanban");
   const [tab, setTab] = useState<"tasks" | "notes">("tasks");
-  const [tasks, setTasks] = useState(initialTasks);
+  const { tasks, mutate } = useProjectTasks(userId, project.id, initialTasks);
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
   const supabase = createClient();
-  const [userId, setUserId] = useState<string | null>(null);
 
   const [addOpen, setAddOpen] = useState(false);
   const [addStatus, setAddStatus] = useState("todo");
   const [addTitle, setAddTitle] = useState("");
   const [addDue, setAddDue] = useState("");
   const [adding, setAdding] = useState(false);
-
-  useEffect(() => {
-    supabase.auth.getUser().then(({ data: { user } }) => {
-      if (user) setUserId(user.id);
-    });
-  }, [supabase]);
 
   const columns = ["todo", "in_progress", "done"].map((status) => ({
     id: status,
@@ -64,8 +50,8 @@ export function ProjectClient({ project, initialTasks }: ProjectClientProps) {
     if (!result.destination) return;
     const { draggableId, destination } = result;
     const newStatus = destination.droppableId;
-    setTasks((prev) => prev.map((t) => (t.id === draggableId ? { ...t, status: newStatus } : t)));
     await supabase.from("tasks").update({ status: newStatus }).eq("id", draggableId);
+    await mutate();
   }
 
   function openAddDialog(status: string) {
@@ -76,16 +62,14 @@ export function ProjectClient({ project, initialTasks }: ProjectClientProps) {
   }
 
   async function submitAddTask() {
-    if (!addTitle.trim() || !userId) return;
+    if (!addTitle.trim()) return;
     setAdding(true);
-    const { data, error } = await supabase
+    const { error } = await supabase
       .from("tasks")
-      .insert({ title: addTitle.trim(), status: addStatus, project_id: project.id, user_id: userId, due_date: addDue || null })
-      .select()
-      .single();
+      .insert({ title: addTitle.trim(), status: addStatus, project_id: project.id, user_id: userId, due_date: addDue || null });
     setAdding(false);
-    if (data && !error) {
-      setTasks((prev) => [...prev, data]);
+    if (!error) {
+      await mutate();
       setAddOpen(false);
     }
   }
@@ -295,10 +279,8 @@ export function ProjectClient({ project, initialTasks }: ProjectClientProps) {
               projectName={project.title}
               onUpdate={async (field, value) => {
                 await supabase.from("tasks").update({ [field]: value }).eq("id", selectedTask.id);
-                setTasks((prev) =>
-                  prev.map((t) => (t.id === selectedTask.id ? { ...t, [field]: value } : t))
-                );
                 setSelectedTask((prev) => (prev ? { ...prev, [field]: value } : null));
+                await mutate();
               }}
             />
           )}

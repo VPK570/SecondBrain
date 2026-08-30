@@ -9,17 +9,7 @@ import { getPriorityColor } from "@/lib/priorityColors";
 import { getProjectName } from "@/lib/getProjectName";
 import { OverdueDot } from "@/components/shared/OverdueDot";
 import { TaskDetailSheet } from "@/components/shared/TaskDetailSheet";
-
-interface Task {
-  id: string;
-  title: string;
-  status: string;
-  priority: string | null;
-  due_date: string | null;
-  project_id: string | null;
-  content?: string | null;
-  projects?: { id: string; title: string }[] | { id: string; title: string } | null;
-}
+import { useTasks, useProjects, type Task } from "@/lib/queries";
 
 interface Project {
   id: string;
@@ -27,15 +17,17 @@ interface Project {
 }
 
 interface TasksListClientProps {
-  tasks: Task[];
-  projects: Project[];
+  userId: string;
+  initialTasks: Task[];
+  initialProjects: Project[];
 }
 
 type StatusFilter = "all" | "todo" | "in_progress" | "done";
 type PriorityFilter = "all" | "high" | "medium" | "low";
 
-export function TasksListClient({ tasks: initialTasks, projects }: TasksListClientProps) {
-  const [tasks, setTasks] = useState(initialTasks);
+export function TasksListClient({ userId, initialTasks, initialProjects }: TasksListClientProps) {
+  const { tasks, mutate } = useTasks(userId, initialTasks);
+  const { projects } = useProjects(userId, initialProjects);
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>("all");
@@ -82,7 +74,7 @@ export function TasksListClient({ tasks: initialTasks, projects }: TasksListClie
       .single();
     setAdding(false);
     if (data && !error) {
-      setTasks((prev) => [data, ...prev]);
+      await mutate();
       setAddTitle("");
       setAddProject("");
       setAddStatus("todo");
@@ -207,10 +199,8 @@ export function TasksListClient({ tasks: initialTasks, projects }: TasksListClie
           onUpdate={async (field, value) => {
             const { error } = await supabase.from("tasks").update({ [field]: value }).eq("id", selectedTask.id);
             if (!error) {
-              setTasks((prev) =>
-                prev.map((t) => (t.id === selectedTask.id ? { ...t, [field]: value } : t))
-              );
               setSelectedTask((prev) => (prev ? { ...prev, [field]: value } : null));
+              await mutate();
             }
           }}
         />

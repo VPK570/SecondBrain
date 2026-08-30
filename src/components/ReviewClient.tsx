@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { AlertTriangle, Check, X, Folder, ChevronDown } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { useTasks, useProjects } from "@/lib/queries";
 
 interface UnsureItem {
   id: string;
@@ -11,30 +12,17 @@ interface UnsureItem {
   created_at: string;
 }
 
-interface Project {
-  id: string;
-  title: string;
-}
-
 interface ReviewClientProps {
+  userId: string;
   items: UnsureItem[];
 }
 
-export function ReviewClient({ items }: ReviewClientProps) {
-  const [itemList, setItemList] = useState(items);
-  const [projects, setProjects] = useState<Project[]>([]);
+export function ReviewClient({ userId, items }: ReviewClientProps) {
+  const { mutate } = useTasks(userId);
+  const { projects } = useProjects(userId);
+  const [itemList, setItemList] = useState<UnsureItem[]>(items);
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
   const supabase = createClient();
-
-  useEffect(() => {
-    supabase
-      .from("projects")
-      .select("id, title")
-      .order("title")
-      .then(({ data }) => {
-        if (data) setProjects(data);
-      });
-  }, []);
 
   async function handleAccept(id: string) {
     setItemList((prev) => prev.filter((item) => item.id !== id));
@@ -42,6 +30,7 @@ export function ReviewClient({ items }: ReviewClientProps) {
       .from("tasks")
       .update({ is_unsure: false, status: "todo" })
       .eq("id", id);
+    await mutate();
   }
 
   async function handleMoveToProject(id: string, projectId: string) {
@@ -51,11 +40,13 @@ export function ReviewClient({ items }: ReviewClientProps) {
       .from("tasks")
       .update({ project_id: projectId, is_unsure: false, status: "todo" })
       .eq("id", id);
+    await mutate();
   }
 
   async function handleDiscard(id: string) {
     setItemList((prev) => prev.filter((item) => item.id !== id));
     await supabase.from("tasks").delete().eq("id", id);
+    await mutate();
   }
 
   return (
