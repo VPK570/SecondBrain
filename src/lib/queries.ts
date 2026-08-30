@@ -38,6 +38,55 @@ export interface InboxDump {
   created_at: string;
 }
 
+export interface Subject {
+  id: string;
+  name: string;
+  exam_date: string | null;
+  color: string;
+  created_at?: string;
+}
+
+export interface Topic {
+  id: string;
+  subject_id: string;
+  name: string;
+  parent_id: string | null;
+  confidence: "not_started" | "weak" | "medium" | "strong";
+  last_studied_at: string | null;
+  created_at?: string;
+}
+
+export interface StudySession {
+  id: string;
+  subject_id: string;
+  duration_minutes: number;
+  notes: string | null;
+  date: string;
+  created_at?: string;
+}
+
+export interface Assessment {
+  id: string;
+  subject_id: string;
+  title: string;
+  type: string;
+  date: string;
+  max_marks: number | null;
+  obtained_marks: number | null;
+  notes: string | null;
+  created_at?: string;
+}
+
+export interface Assignment {
+  id: string;
+  subject_id: string;
+  title: string;
+  due_date: string;
+  status: string;
+  priority: string;
+  created_at?: string;
+}
+
 const TASK_SELECT =
   "id, title, status, priority, due_date, project_id, content, is_unsure, created_at, projects!left(id, title)";
 
@@ -74,6 +123,46 @@ function ensureRealtime(userId: string) {
       "postgres_changes",
       { event: "*", schema: "public", table: "inbox_dumps", filter: `user_id=eq.${userId}` },
       () => globalMutate(`inbox_dumps:${userId}`)
+    )
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "subjects", filter: `user_id=eq.${userId}` },
+      () => {
+        globalMutate(`subjects:${userId}`);
+        globalMutate(`studyAll:${userId}`);
+      }
+    )
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "topics", filter: `user_id=eq.${userId}` },
+      () => {
+        globalMutate(`topics:${userId}`);
+        globalMutate(`studyAll:${userId}`);
+      }
+    )
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "study_sessions", filter: `user_id=eq.${userId}` },
+      () => {
+        globalMutate(`studySessions:${userId}`);
+        globalMutate(`studyAll:${userId}`);
+      }
+    )
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "assessments", filter: `user_id=eq.${userId}` },
+      () => {
+        globalMutate(`assessments:${userId}`);
+        globalMutate(`studyAll:${userId}`);
+      }
+    )
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "assignments", filter: `user_id=eq.${userId}` },
+      () => {
+        globalMutate(`assignments:${userId}`);
+        globalMutate(`studyAll:${userId}`);
+      }
     )
     .subscribe();
   channels.set(key, { ch, refs: 1 });
@@ -134,4 +223,61 @@ export function useProjectTasks(userId: string | undefined, projectId: string, f
   );
   useRealtime(userId);
   return { tasks: data ?? [], mutate };
+}
+
+// ── Study Tracker Hooks ──────────────────────────────────────────────
+
+export function useSubjects(userId?: string, fallback?: Subject[]) {
+  const { data, mutate } = useSWR<Subject[]>(
+    userId ? `subjects:${userId}` : null,
+    async () =>
+      ((await supabase.from("subjects").select("id, name, exam_date, color, created_at").eq("user_id", userId!).order("name")).data ?? []) as Subject[],
+    { fallbackData: fallback, revalidateOnFocus: true, dedupingInterval: 5000 }
+  );
+  useRealtime(userId);
+  return { subjects: data ?? [], mutate };
+}
+
+export function useTopics(userId?: string, fallback?: Topic[]) {
+  const { data, mutate } = useSWR<Topic[]>(
+    userId ? `topics:${userId}` : null,
+    async () =>
+      ((await supabase.from("topics").select("id, subject_id, name, parent_id, confidence, last_studied_at, created_at").eq("user_id", userId!).order("created_at", { ascending: false })).data ?? []) as Topic[],
+    { fallbackData: fallback, revalidateOnFocus: true, dedupingInterval: 5000 }
+  );
+  useRealtime(userId);
+  return { topics: data ?? [], mutate };
+}
+
+export function useStudySessions(userId?: string, fallback?: StudySession[]) {
+  const { data, mutate } = useSWR<StudySession[]>(
+    userId ? `studySessions:${userId}` : null,
+    async () =>
+      ((await supabase.from("study_sessions").select("id, subject_id, duration_minutes, notes, date, created_at").eq("user_id", userId!).order("date", { ascending: false })).data ?? []) as StudySession[],
+    { fallbackData: fallback, revalidateOnFocus: true, dedupingInterval: 5000 }
+  );
+  useRealtime(userId);
+  return { sessions: data ?? [], mutate };
+}
+
+export function useAssessments(userId?: string, fallback?: Assessment[]) {
+  const { data, mutate } = useSWR<Assessment[]>(
+    userId ? `assessments:${userId}` : null,
+    async () =>
+      ((await supabase.from("assessments").select("id, subject_id, title, type, date, max_marks, obtained_marks, notes, created_at").eq("user_id", userId!).order("date", { ascending: false })).data ?? []) as Assessment[],
+    { fallbackData: fallback, revalidateOnFocus: true, dedupingInterval: 5000 }
+  );
+  useRealtime(userId);
+  return { assessments: data ?? [], mutate };
+}
+
+export function useAssignments(userId?: string, fallback?: Assignment[]) {
+  const { data, mutate } = useSWR<Assignment[]>(
+    userId ? `assignments:${userId}` : null,
+    async () =>
+      ((await supabase.from("assignments").select("id, subject_id, title, due_date, status, priority, created_at").eq("user_id", userId!).order("due_date", { ascending: false })).data ?? []) as Assignment[],
+    { fallbackData: fallback, revalidateOnFocus: true, dedupingInterval: 5000 }
+  );
+  useRealtime(userId);
+  return { assignments: data ?? [], mutate };
 }
