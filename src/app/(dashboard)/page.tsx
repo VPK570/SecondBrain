@@ -13,6 +13,8 @@ export default async function DashboardPage() {
     { data: tasks },
     { data: projects },
     { data: inboxDumps },
+    { data: assessments },
+    { data: assignments },
   ] = await Promise.all([
     supabase
       .from("tasks")
@@ -30,6 +32,18 @@ export default async function DashboardPage() {
       .eq("user_id", user.id)
       .order("created_at", { ascending: false })
       .limit(5),
+    supabase
+      .from("assessments")
+      .select("id, subject_id, title, type, date, max_marks, obtained_marks, notes, created_at")
+      .eq("user_id", user.id)
+      .order("date", { ascending: false })
+      .limit(5),
+    supabase
+      .from("assignments")
+      .select("id, subject_id, title, due_date, status, priority, created_at")
+      .eq("user_id", user.id)
+      .order("due_date", { ascending: false })
+      .limit(5),
   ]);
 
   return (
@@ -38,6 +52,8 @@ export default async function DashboardPage() {
       initialTasks={tasks ?? []}
       initialProjects={projects ?? []}
       initialInboxDumps={inboxDumps ?? []}
+      initialAssessments={assessments ?? []}
+      initialAssignments={assignments ?? []}
     />
   );
 }
