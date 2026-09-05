@@ -18,8 +18,8 @@ import { getProjectName } from "@/lib/getProjectName";
 import { OverdueDot } from "@/components/shared/OverdueDot";
 import { StreamItem } from "@/components/shared/StreamItem";
 import { timeAgo } from "@/lib/timeAgo";
-import { FileEdit } from "lucide-react";
-import { useTasks, useProjects, useInboxDumps, type Task } from "@/lib/queries";
+import { FileEdit, GraduationCap, BookOpen } from "lucide-react";
+import { useTasks, useProjects, useInboxDumps, useAssessments, useAssignments, type Task } from "@/lib/queries";
 import { buildDashboardViews } from "@/lib/dashboardViews";
 
 interface DashboardClientProps {
@@ -27,6 +27,8 @@ interface DashboardClientProps {
   initialTasks: Task[];
   initialProjects: { id: string; title: string; status: string }[];
   initialInboxDumps: { id: string; raw_text: string; created_at: string }[];
+  initialAssessments: { id: string; subject_id: string; title: string; type: string; date: string; max_marks: number | null; obtained_marks: number | null; notes: string | null; created_at?: string }[];
+  initialAssignments: { id: string; subject_id: string; title: string; due_date: string; status: string; priority: string; created_at?: string }[];
 }
 
 export function DashboardClient({
@@ -34,10 +36,14 @@ export function DashboardClient({
   initialTasks,
   initialProjects,
   initialInboxDumps,
+  initialAssessments,
+  initialAssignments,
 }: DashboardClientProps) {
   const { tasks } = useTasks(userId, initialTasks);
   const { projects } = useProjects(userId, initialProjects);
   const { inboxDumps } = useInboxDumps(userId, initialInboxDumps);
+  const { assessments } = useAssessments(userId, initialAssessments);
+  const { assignments } = useAssignments(userId, initialAssignments);
   const supabase = createClient();
 
   const { overdue, today, upcoming, doneTodayCount, weeklyData, overdueCount } = useMemo(
@@ -242,6 +248,64 @@ export function DashboardClient({
 
         {/* Right Column — Upcoming + Chart */}
         <div className="lg:col-span-4 flex flex-col gap-gutter">
+          {/* Assessments + Assignments side by side */}
+          <div className="grid grid-cols-2 gap-gutter">
+            {/* Assessments */}
+            <div className="surface-1 rounded-lg flex flex-col overflow-hidden">
+              <div className="px-md py-sm border-b border-outline-variant bg-surface-container-low flex items-center justify-between">
+                <h3 className="font-headline-md text-headline-md text-foreground font-medium flex items-center gap-xs">
+                  <GraduationCap className="w-4 h-4 text-primary-container" />
+                  Assessments
+                </h3>
+              </div>
+              <div className="overflow-y-auto max-h-[200px] p-sm flex flex-col gap-xs">
+                {assessments.length === 0 ? (
+                  <p className="text-muted-foreground font-body-md text-body-md text-xs text-center py-sm">None</p>
+                ) : (
+                  assessments.map((a) => (
+                    <StreamItem
+                      key={a.id}
+                      icon={GraduationCap}
+                      iconColor="text-primary-container"
+                      iconBg="bg-primary-container/10"
+                      source={a.type}
+                      time={a.date}
+                      title={a.title}
+                    />
+                  ))
+                )}
+              </div>
+            </div>
+
+            {/* Assignments */}
+            <div className="surface-1 rounded-lg flex flex-col overflow-hidden">
+              <div className="px-md py-sm border-b border-outline-variant bg-surface-container-low flex items-center justify-between">
+                <h3 className="font-headline-md text-headline-md text-foreground font-medium flex items-center gap-xs">
+                  <BookOpen className="w-4 h-4 text-tertiary" />
+                  Assignments
+                </h3>
+              </div>
+              <div className="overflow-y-auto max-h-[200px] p-sm flex flex-col gap-xs">
+                {assignments.length === 0 ? (
+                  <p className="text-muted-foreground font-body-md text-body-md text-xs text-center py-sm">None</p>
+                ) : (
+                  assignments.map((a) => (
+                    <StreamItem
+                      key={a.id}
+                      icon={BookOpen}
+                      iconColor="text-tertiary"
+                      iconBg="bg-tertiary/10"
+                      source={a.status}
+                      time={a.due_date}
+                      title={a.title}
+                      badge={a.priority !== "none" ? a.priority : undefined}
+                    />
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+
           {/* Upcoming */}
           <div className="surface-1 rounded-lg overflow-hidden">
             <div className="px-md py-sm border-b border-outline-variant bg-surface-container-low flex items-center justify-between">
