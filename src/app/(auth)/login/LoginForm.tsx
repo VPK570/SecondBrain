@@ -20,6 +20,7 @@ export default function LoginForm() {
     supabase.auth.getUser().then(({ data: { user } }) => {
       if (user) router.replace("/");
     });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function handleGoogleLogin() {
