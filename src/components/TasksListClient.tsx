@@ -38,6 +38,7 @@ export function TasksListClient({ userId, initialTasks, initialProjects }: Tasks
   const [addPriority, setAddPriority] = useState("low");
   const [addDue, setAddDue] = useState("");
   const [adding, setAdding] = useState(false);
+  const [addError, setAddError] = useState("");
   const supabase = createClient();
 
   const sorted = useMemo(() => {
@@ -74,7 +75,11 @@ export function TasksListClient({ userId, initialTasks, initialProjects }: Tasks
       .select("id, title, status, priority, due_date, project_id, content, projects!left(id, title)")
       .single();
     setAdding(false);
+    if (error) {
+      setAddError(error.message);
+    }
     if (data && !error) {
+      setAddError("");
       await mutate();
       setAddTitle("");
       setAddProject("");
@@ -98,7 +103,7 @@ export function TasksListClient({ userId, initialTasks, initialProjects }: Tasks
           </p>
         </div>
         <button
-          onClick={() => setAddOpen(true)}
+          onClick={() => { setAddOpen(true); setAddError(""); }}
           className="flex items-center gap-xs px-sm py-xs rounded bg-primary-container text-on-primary-container font-label-md text-label-md hover:brightness-110 transition-all active:scale-[0.98]"
         >
           <Plus className="w-4 h-4" />
@@ -284,6 +289,9 @@ export function TasksListClient({ userId, initialTasks, initialProjects }: Tasks
                 />
               </div>
             </div>
+            {addError && (
+              <p className="text-red-400 font-body-sm text-body-sm mt-sm">{addError}</p>
+            )}
             <div className="flex justify-end gap-sm mt-lg">
               <button
                 onClick={() => setAddOpen(false)}
