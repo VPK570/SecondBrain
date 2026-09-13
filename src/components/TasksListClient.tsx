@@ -69,6 +69,7 @@ export function TasksListClient({ userId, initialTasks, initialProjects }: Tasks
         priority: addPriority,
         due_date: addDue || null,
         project_id: addProject || null,
+        user_id: userId,
       })
       .select("id, title, status, priority, due_date, project_id, content, projects!left(id, title)")
       .single();
@@ -202,6 +203,11 @@ export function TasksListClient({ userId, initialTasks, initialProjects }: Tasks
               setSelectedTask((prev) => (prev ? { ...prev, [field]: value } : null));
               await mutate();
             }
+          }}
+          onDelete={async () => {
+            await supabase.from("tasks").delete().eq("id", selectedTask.id);
+            setSelectedTask(null);
+            await mutate();
           }}
         />
       )}
