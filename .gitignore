@@ -34,6 +34,10 @@ yarn-error.log*
 # vercel
 .vercel
 
+# pwa build artifacts
+public/sw.js
+public/workbox-*.js
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts

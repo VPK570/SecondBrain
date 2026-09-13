@@ -3,9 +3,9 @@
 ## Priority Phases (Build Now)
 
 ### Phase 1: Foundation & Auth
-- [ ] Connect Supabase client and configure environment variables.
-- [ ] Build `/login` page with Google OAuth.
-- [ ] Set up database tables (`projects`, `tasks`, `inbox_dumps`) with Row Level Security.
+- [x] Connect Supabase client and configure environment variables.
+- [x] Build `/login` page with Google OAuth.
+- [x] Set up database tables (`projects`, `tasks`, `inbox_dumps`) with Row Level Security.
 
 ### Phase 2: Core Layouts (Stitch UI Implementation)
 - [x] Implement Desktop Layout: Persistent sidebar, top command bar (`Cmd+K`), and dashboard shell.
@@ -13,10 +13,10 @@
 - [x] Build shared components: Sidebar, TopBar, MobileNav, CommandPalette, StatCard, StreamItem.
 
 ### Phase 3: Tasks & Projects (The Backbone)
-- [ ] Build the Project CRUD interface (`/projects`).
-- [ ] Implement the Kanban board (`To Do`, `In Progress`, `Done`) with drag-and-drop.
-- [ ] Build orphan task handling (global to-dos outside projects).
-- [ ] Connect pages to Supabase (fetch real projects/tasks).
+- [x] Build the Project CRUD interface (`/projects`).
+- [x] Implement the Kanban board (`To Do`, `In Progress`, `Done`) with drag-and-drop.
+- [x] Build orphan task handling (global to-dos outside projects).
+- [x] Connect pages to Supabase (fetch real projects/tasks).
 
 ### Phase 4: The AI Brain Dump Pipeline
 - [ ] Create the global input parsing API route (`/api/brain-dump`).
@@ -57,12 +57,12 @@
 - [ ] Depends on: Phase 4 (Gemini), Phase 6 (Todos), Phase 7 (Notes).
 
 ### Phase 9: Life & Learning Tracking
-- [ ] Build habit tracker (`/life/habits`) with daily check-in grid.
-- [ ] Streak counting and visual progress.
+- [x] Build habit tracker (`/habits`) with daily check-in grid.
+- [x] Streak counting and visual progress.
 - [ ] Learning goals with progress bars (`/life/learning`).
 - [ ] Reading list (books, articles, videos, podcasts).
 - [ ] Analytics integration (habit charts, learning progress).
-- [ ] Database tables: `habits`, `habit_logs`, `learning_goals`, `reading_list`.
+- [x] Database tables: `habits`, `habit_logs`, `learning_goals`, `reading_list`.
 
 ### Phase 10: Money Tracking
 - [ ] Build income/expenses tracker (`/money`).
@@ -82,20 +82,30 @@
 - [ ] Database table: `assistant_conversations`.
 - [ ] Depends on: Phase 4, Phases 6-10.
 
+### Phase 12: Study Tracker
+- [x] Build subject management with exam dates and color coding.
+- [x] Hierarchical topic tree with confidence tracking (not_started/weak/medium/strong).
+- [x] Study session logging with duration, topic selection, and notes.
+- [x] Smart revision priority scoring (exam urgency × confidence × recency).
+- [x] Assessment tracking (quiz/test/midterm/final) with inline mark entry.
+- [x] Assignment management with priority, due dates, and status filtering.
+- [x] Database tables: `subjects`, `topics`, `study_sessions`, `session_topics`, `assessments`, `assignments`.
+
 ---
 
 ## Phase Dependencies
 
 ```
-Phase 1 (Auth/DB)
-  └─→ Phase 2 (Layouts) ✅ UI shell done
-       └─→ Phase 3 (Tasks/Projects)
+Phase 1 (Auth/DB) ✅
+  └─→ Phase 2 (Layouts) ✅
+       └─→ Phase 3 (Tasks/Projects) ✅
             └─→ Phase 4 (AI Brain Dump)
                  └─→ Phase 5 (Integrations)
                       ├─→ Phase 6 (Todos)
                       ├─→ Phase 7 (Notes)
                       │    └─→ Phase 8 (Ideation Enhancement)
-                      ├─→ Phase 9 (Life & Learning)
+                      ├─→ Phase 9 (Life & Learning) ✅ habits done
+                      │    └─→ Phase 12 (Study Tracker) ✅
                       ├─→ Phase 10 (Money)
                       └─→ Phase 11 (Assistant) ← needs all modules
 ```

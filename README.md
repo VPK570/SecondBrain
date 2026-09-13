@@ -8,27 +8,28 @@ A secure, offline-first, AI-powered "Second Brain" designed for lightning-fast m
 
 ### Built Now
 - **Mobile Capture First:** Optimized PWA interface for dumping thoughts, tasks, and notes on the go.
-- **AI Brain Dump Parsing:** Automatically classifies unstructured text into relevant projects using Gemini.
-- **Project & Task Management:** Multi-project support with Kanban boards and orphan task handling.
-- **Notion-Style Editor:** Rich-text block editing using @blocknote/react.
+- **Project & Task Management:** Multi-project support with Kanban boards (drag-and-drop) and orphan task handling.
+- **Notion-Style Editor:** Rich-text block editing for project notes and task descriptions using @blocknote/react.
+- **Habits Tracker:** Daily check-in, count-based habits, calendar heatmap, streak tracking.
+- **Study Tracker:** Subjects, hierarchical topics with confidence levels, smart revision scoring, assessments, assignments, session logging.
+- **Analytics:** Weekly task completion charts, stat cards for key metrics.
 - **Zero-Cost & Secure:** Hosted on Vercel with database Row-Level Security (RLS) via Supabase.
 
 ### Coming Soon
+- **AI Brain Dump Parsing:** Automatically classify unstructured text into tasks, notes, or todos using Gemini.
 - **Standalone Todo List:** Quick-add todos with due dates, recurrence, and tags.
 - **Notes System:** Free-form Notion-style notes with folders, tags, and search.
 - **Ideation Pipeline:** Brain dump → AI parses into tasks, notes, or todos with confidence scoring.
-- **Life & Learning Tracking:** Habit tracker with streaks, learning goals, reading list.
 - **Money Tracking:** Income/expenses, category budgets, monthly financial summaries.
 - **AI Assistant:** Daily briefs, natural language input, smart suggestions across all modules.
 
 ## Tech Stack
 - **Framework:** Next.js 14 (App Router, TypeScript)
-- **Styling:** Tailwind CSS + shadcn/ui (Obsidian Grove design system)
+- **Styling:** Tailwind CSS (custom design system)
 - **Database & Auth:** Supabase (PostgreSQL + RLS + Google OAuth)
-- **AI Engine:** Google Gemini API
+- **Data Fetching:** SWR with Supabase Realtime revalidation
 - **Editor:** @blocknote/react
 - **PWA:** @ducanh2912/next-pwa
-- **Charts:** Chart.js + react-chartjs-2
 - **Drag & Drop:** @hello-pangea/dnd
 - **Icons:** lucide-react
 
@@ -36,15 +37,15 @@ A secure, offline-first, AI-powered "Second Brain" designed for lightning-fast m
 
 | Phase | Status |
 |-------|--------|
-| Phase 1: Foundation & Auth | 🔲 Not started |
-| Phase 2: Core Layouts | ✅ UI shell done |
-| Phase 3: Tasks & Projects | 🔲 Static only |
-| Phase 4: AI Brain Dump | 🔲 Placeholder |
+| Phase 1: Foundation & Auth | ✅ Done |
+| Phase 2: Core Layouts | ✅ Done |
+| Phase 3: Tasks & Projects | ✅ Done |
+| Phase 4: AI Brain Dump | 🔲 Placeholder — no API route yet |
 | Phase 5: Integrations & Polish | 🔲 Not started |
 | Phase 6: Todo Module | 🔲 Future |
 | Phase 7: Notes Module | 🔲 Future |
 | Phase 8: Ideation Enhancement | 🔲 Future |
-| Phase 9: Life & Learning | 🔲 Future |
+| Phase 9: Life & Learning | ✅ Habits + Study Tracker built |
 | Phase 10: Money Tracking | 🔲 Future |
 | Phase 11: AI Assistant | 🔲 Future |
 
@@ -75,18 +76,28 @@ src/
 │   │   ├── layout.tsx
 │   │   ├── page.tsx              ← Dashboard/Inbox
 │   │   ├── today/page.tsx
+│   │   ├── tasks/page.tsx
+│   │   ├── projects/
+│   │   │   ├── page.tsx          ← Projects list
+│   │   │   └── [id]/page.tsx     ← Project detail + Kanban
+│   │   ├── habits/page.tsx
+│   │   ├── study/page.tsx
 │   │   ├── review/page.tsx
 │   │   ├── analytics/page.tsx
-│   │   ├── projects/[id]/page.tsx
 │   │   └── settings/page.tsx
-│   └── api/brain-dump/route.ts
+│   └── auth/callback/route.ts
 ├── components/
 │   ├── layout/                   ← Sidebar, TopBar, MobileNav
-│   ├── shared/                   ← CommandPalette, StatCard, StreamItem, etc.
-│   └── ui/                       ← shadcn components
+│   ├── shared/                   ← CommandPalette, TaskDetailSheet, BlockNoteEditor, etc.
+│   ├── study/                    ← SubjectsTab, TopicTree, RevisionTab, etc.
+│   └── *.tsx                     ← Page-level client components (DashboardClient, HabitsClient, etc.)
 └── lib/
     ├── supabase/                 ← Client & server helpers
-    └── utils.ts
+    ├── queries.ts                ← SWR hooks + Supabase Realtime
+    ├── habitQueries.ts           ← Habits SWR hooks
+    ├── dashboardViews.ts         ← Derived dashboard data
+    ├── smartRevision.ts          ← Study revision priority scoring
+    └── *.ts                      ← Utilities (timeAgo, formatDue, groupByDay, etc.)
 ```
 
 ## Documentation

@@ -266,6 +266,29 @@ create policy "Users can CRUD their own budgets"
   with check (auth.uid() = user_id);
 ```
 
+### Phase 11: AI Assistant
+
+```sql
+-- Assistant chat history
+create table assistant_conversations (
+  id uuid default gen_random_uuid() primary key,
+  user_id uuid references auth.users(id) on delete cascade not null,
+  messages jsonb default '[]'::jsonb,
+  context text,
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null,
+  updated_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+
+alter table assistant_conversations enable row level security;
+
+create policy "Users can CRUD their own assistant conversations"
+  on assistant_conversations for all
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+```
+
+---
+
 ### Phase 12: Study Tracker
 
 ```sql
@@ -339,6 +362,7 @@ create table assignments (
 alter table subjects enable row level security;
 alter table topics enable row level security;
 alter table study_sessions enable row level security;
+alter table session_topics enable row level security;
 alter table assessments enable row level security;
 alter table assignments enable row level security;
 
@@ -349,31 +373,14 @@ create policy "Users can CRUD their own topics" on topics for all
   using (auth.uid() = user_id) with check (auth.uid() = user_id);
 create policy "Users can CRUD their own study_sessions" on study_sessions for all
   using (auth.uid() = user_id) with check (auth.uid() = user_id);
+create policy "Users can CRUD their own session_topics" on session_topics for all
+  using (exists (
+    select 1 from study_sessions where id = session_id and user_id = auth.uid()
+  )) with check (exists (
+    select 1 from study_sessions where id = session_id and user_id = auth.uid()
+  ));
 create policy "Users can CRUD their own assessments" on assessments for all
   using (auth.uid() = user_id) with check (auth.uid() = user_id);
 create policy "Users can CRUD their own assignments" on assignments for all
   using (auth.uid() = user_id) with check (auth.uid() = user_id);
-```
-
----
-
-### Phase 11: AI Assistant
-
-```sql
--- Assistant chat history
-create table assistant_conversations (
-  id uuid default gen_random_uuid() primary key,
-  user_id uuid references auth.users(id) on delete cascade not null,
-  messages jsonb default '[]'::jsonb,
-  context text,
-  created_at timestamp with time zone default timezone('utc'::text, now()) not null,
-  updated_at timestamp with time zone default timezone('utc'::text, now()) not null
-);
-
-alter table assistant_conversations enable row level security;
-
-create policy "Users can CRUD their own assistant conversations"
-  on assistant_conversations for all
-  using (auth.uid() = user_id)
-  with check (auth.uid() = user_id);
 ```
