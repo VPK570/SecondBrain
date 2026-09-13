@@ -77,6 +77,8 @@ export function TasksListClient({ userId, initialTasks, initialProjects }: Tasks
     setAdding(false);
     if (error) {
       setAddError(error.message);
+    } else if (!data) {
+      setAddError("Insert blocked — you may not have permission. Try logging out and back in.");
     }
     if (data && !error) {
       setAddError("");
