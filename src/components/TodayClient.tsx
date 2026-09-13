@@ -27,8 +27,25 @@ export function TodayClient({ userId, initialTasks }: TodayClientProps) {
 
   async function toggleTask(id: string, currentStatus: string) {
     const newStatus = currentStatus === "done" ? "todo" : "done";
+    const task = taskList.find((t) => t.id === id);
     const { error } = await supabase.from("tasks").update({ status: newStatus }).eq("id", id);
-    if (!error) await mutate();
+    if (!error) {
+      await mutate();
+      // ponytail: fire-and-forget sync — don't block UI on calendar
+      if (task?.due_date) {
+        fetch("/api/google-calendar/sync", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            taskId: id,
+            title: task.title,
+            dueDate: task.due_date,
+            status: newStatus,
+            eventId: task.google_calendar_event_id,
+          }),
+        }).catch(() => {});
+      }
+    }
   }
 
   return (

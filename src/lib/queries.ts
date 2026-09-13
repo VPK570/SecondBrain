@@ -16,6 +16,7 @@ export interface Task {
   project_id: string | null;
   content?: string | null;
   is_unsure?: boolean;
+  google_calendar_event_id?: string | null;
   created_at?: string;
   updated_at?: string;
   projects?:
@@ -88,7 +89,7 @@ export interface Assignment {
 }
 
 const TASK_SELECT =
-  "id, title, status, priority, due_date, project_id, content, is_unsure, created_at, projects!left(id, title)";
+  "id, title, status, priority, due_date, project_id, content, is_unsure, google_calendar_event_id, created_at, projects!left(id, title)";
 
 // ponytail: one realtime channel per user, refcounted; any table change
 // revalidates the matching SWR key so the cache mirrors the DB.

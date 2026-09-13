@@ -1,0 +1,45 @@
+import { NextResponse } from "next/server";
+import { createClient } from "@/lib/supabase/server";
+import { getCalendarClient } from "@/lib/google-calendar";
+
+export async function POST() {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) {
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  }
+
+  // Delete all synced events from Google Calendar
+  const calendar = await getCalendarClient(user.id);
+  if (calendar) {
+    const { data: tasks } = await supabase
+      .from("tasks")
+      .select("google_calendar_event_id")
+      .eq("user_id", user.id)
+      .not("google_calendar_event_id", "is", null);
+
+    if (tasks) {
+      for (const task of tasks) {
+        try {
+          await calendar.events.delete({
+            calendarId: "primary",
+            eventId: task.google_calendar_event_id!,
+          });
+        } catch {
+          // ignore — event may already be gone
+        }
+      }
+    }
+  }
+
+  // Clear tokens and event IDs
+  await supabase.from("user_settings").update({
+    google_calendar_refresh_token: null,
+    google_calendar_connected: false,
+    updated_at: new Date().toISOString(),
+  }).eq("user_id", user.id);
+
+  await supabase.from("tasks").update({ google_calendar_event_id: null }).eq("user_id", user.id);
+
+  return NextResponse.json({ ok: true });
+}
