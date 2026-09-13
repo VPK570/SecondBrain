@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Plus, MoreHorizontal, Calendar, ArrowRight, X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Plus, MoreHorizontal, Calendar, ArrowRight, X, Pencil, Trash2 } from "lucide-react";
 import { DragDropContext, Droppable, Draggable, type DropResult } from "@hello-pangea/dnd";
 import { createClient } from "@/lib/supabase/client";
 import { formatDue } from "@/lib/formatDue";
@@ -16,7 +17,7 @@ import { useProjectTasks, type Task } from "@/lib/queries";
 type ViewMode = "kanban" | "list";
 
 interface ProjectClientProps {
-  project: { id: string; title: string; description?: string; notes?: string };
+  project: { id: string; title: string; status?: string; description?: string; notes?: string };
   userId: string;
   initialTasks: Task[];
 }
@@ -33,12 +34,21 @@ export function ProjectClient({ project, userId, initialTasks }: ProjectClientPr
   const { tasks, mutate } = useProjectTasks(userId, project.id, initialTasks);
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
   const supabase = createClient();
+  const router = useRouter();
 
   const [addOpen, setAddOpen] = useState(false);
   const [addStatus, setAddStatus] = useState("todo");
   const [addTitle, setAddTitle] = useState("");
   const [addDue, setAddDue] = useState("");
   const [adding, setAdding] = useState(false);
+
+  const [editOpen, setEditOpen] = useState(false);
+  const [editTitle, setEditTitle] = useState(project.title);
+  const [editStatus, setEditStatus] = useState(project.status ?? "active");
+  const [saving, setSaving] = useState(false);
+
+  const [deleteConfirm, setDeleteConfirm] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const columns = ["todo", "in_progress", "done"].map((status) => ({
     id: status,
@@ -74,17 +84,36 @@ export function ProjectClient({ project, userId, initialTasks }: ProjectClientPr
     }
   }
 
+  async function saveProjectEdit() {
+    if (!editTitle.trim()) return;
+    setSaving(true);
+    await supabase.from("projects").update({ title: editTitle.trim(), status: editStatus }).eq("id", project.id);
+    setSaving(false);
+    setEditOpen(false);
+    router.refresh();
+  }
+
+  async function confirmDeleteProject() {
+    setDeleting(true);
+    await supabase.from("projects").delete().eq("id", project.id);
+    setDeleting(false);
+    router.push("/projects");
+  }
+
   return (
     <div className="w-full max-w-[1200px] mx-auto px-margin-mobile md:px-margin-desktop py-md">
       {/* Header */}
       <div className="flex items-center justify-between mb-lg">
-        <div>
+        <div className="flex items-center gap-sm">
           <h2 className="font-headline-lg text-headline-lg text-foreground tracking-tight mb-xs">
             {project.title}
           </h2>
-          <p className="font-body-md text-body-md text-muted-foreground">
-            {tasks.length} tasks
-          </p>
+          <button onClick={() => { setEditTitle(project.title); setEditStatus(project.status ?? "active"); setEditOpen(true); }} className="text-muted-foreground hover:text-foreground opacity-0 group-hover:opacity-100 transition-opacity">
+            <Pencil className="w-4 h-4" />
+          </button>
+          <button onClick={() => setDeleteConfirm(true)} className="text-muted-foreground hover:text-destructive opacity-0 group-hover:opacity-100 transition-opacity">
+            <Trash2 className="w-4 h-4" />
+          </button>
         </div>
         <div className="flex items-center gap-sm">
           <div className="flex items-center bg-surface-container-low border border-outline-variant rounded p-xs">
@@ -282,6 +311,11 @@ export function ProjectClient({ project, userId, initialTasks }: ProjectClientPr
                 setSelectedTask((prev) => (prev ? { ...prev, [field]: value } : null));
                 await mutate();
               }}
+              onDelete={async () => {
+                await supabase.from("tasks").delete().eq("id", selectedTask.id);
+                setSelectedTask(null);
+                await mutate();
+              }}
             />
           )}
         </>
@@ -352,6 +386,59 @@ export function ProjectClient({ project, userId, initialTasks }: ProjectClientPr
                 className="px-sm py-xs rounded bg-primary-container text-on-primary-container font-label-md text-label-md hover:brightness-110 transition-all active:scale-[0.98] disabled:opacity-50"
               >
                 {adding ? "Adding..." : "Add Task"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Project Dialog */}
+      {editOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setEditOpen(false)} />
+          <div className="relative w-full max-w-sm bg-surface-container-low border border-outline-variant rounded-xl p-lg shadow-cmdk animate-scale-in">
+            <div className="flex items-center justify-between mb-md">
+              <h3 className="font-headline-md text-headline-md text-foreground">Edit Project</h3>
+              <button onClick={() => setEditOpen(false)} className="text-muted-foreground hover:text-foreground">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="space-y-md">
+              <div>
+                <label className="font-label-md text-label-md text-muted-foreground block mb-xs">Title</label>
+                <input autoFocus value={editTitle} onChange={(e) => setEditTitle(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") saveProjectEdit(); }} className="w-full bg-surface border border-outline-variant rounded px-sm py-sm font-body-md text-body-md text-foreground focus:outline-none focus:border-primary transition-colors" />
+              </div>
+              <div>
+                <label className="font-label-md text-label-md text-muted-foreground block mb-xs">Status</label>
+                <select value={editStatus} onChange={(e) => setEditStatus(e.target.value)} className="w-full bg-surface border border-outline-variant rounded px-sm py-sm font-body-md text-body-md text-foreground focus:outline-none focus:border-primary transition-colors">
+                  <option value="active">Active</option>
+                  <option value="paused">Paused</option>
+                  <option value="done">Done</option>
+                  <option value="archived">Archived</option>
+                </select>
+              </div>
+            </div>
+            <div className="flex justify-end gap-sm mt-lg">
+              <button onClick={() => setEditOpen(false)} className="px-sm py-xs rounded border border-outline-variant text-muted-foreground hover:text-foreground font-label-md text-label-md transition-colors">Cancel</button>
+              <button onClick={saveProjectEdit} disabled={!editTitle.trim() || saving} className="px-sm py-xs rounded bg-primary-container text-on-primary-container font-label-md text-label-md hover:brightness-110 transition-all active:scale-[0.98] disabled:opacity-50">
+                {saving ? "Saving..." : "Save"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Project Confirmation */}
+      {deleteConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setDeleteConfirm(false)} />
+          <div className="relative w-full max-w-sm bg-surface-container-low border border-outline-variant rounded-xl p-lg shadow-cmdk animate-scale-in">
+            <h3 className="font-title-lg text-title-lg mb-sm">Delete Project?</h3>
+            <p className="text-body-md text-muted-foreground mb-lg">&quot;{project.title}&quot; and all its tasks will be permanently removed.</p>
+            <div className="flex justify-end gap-sm">
+              <button onClick={() => setDeleteConfirm(false)} className="px-sm py-xs rounded border border-outline-variant text-muted-foreground hover:text-foreground font-label-md text-label-md transition-colors">Cancel</button>
+              <button onClick={confirmDeleteProject} disabled={deleting} className="px-sm py-xs rounded bg-destructive text-on-destructive font-label-md text-label-md hover:brightness-110 active:scale-[0.98] disabled:opacity-50">
+                {deleting ? "Deleting..." : "Delete"}
               </button>
             </div>
           </div>

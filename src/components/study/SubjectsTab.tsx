@@ -1,10 +1,11 @@
 "use client";
 
 import { useState, useMemo } from "react";
-import { Plus, ChevronDown, ChevronRight, Clock } from "lucide-react";
+import { Plus, ChevronDown, ChevronRight, Clock, Pencil, Trash2, X } from "lucide-react";
 import type { Subject, Topic, StudySession } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/client";
 import { TopicTree } from "./TopicTree";
+import { SessionHistory } from "./SessionHistory";
 
 interface SubjectsTabProps {
   userId: string;
@@ -31,6 +32,15 @@ export function SubjectsTab({
   const [newExamDate, setNewExamDate] = useState("");
   const [newColor, setNewColor] = useState("#6750A4");
   const [creating, setCreating] = useState(false);
+
+  const [editSubject, setEditSubject] = useState<Subject | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editExamDate, setEditExamDate] = useState("");
+  const [editColor, setEditColor] = useState("#6750A4");
+  const [saving, setSaving] = useState(false);
+
+  const [deleteConfirm, setDeleteConfirm] = useState<Subject | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const supabase = createClient();
 
@@ -70,6 +80,35 @@ export function SubjectsTab({
     mutateSubjects();
   }
 
+  function openEdit(subject: Subject) {
+    setEditSubject(subject);
+    setEditName(subject.name);
+    setEditExamDate(subject.exam_date?.split("T")[0] ?? "");
+    setEditColor(subject.color);
+  }
+
+  async function saveEdit() {
+    if (!editName.trim() || !editSubject) return;
+    setSaving(true);
+    await supabase.from("subjects").update({
+      name: editName.trim(),
+      exam_date: editExamDate || null,
+      color: editColor,
+    }).eq("id", editSubject.id);
+    setSaving(false);
+    setEditSubject(null);
+    mutateSubjects();
+  }
+
+  async function confirmDelete() {
+    if (!deleteConfirm) return;
+    setDeleting(true);
+    await supabase.from("subjects").delete().eq("id", deleteConfirm.id);
+    setDeleting(false);
+    setDeleteConfirm(null);
+    mutateSubjects();
+  }
+
   return (
     <div className="flex flex-col gap-gutter">
       {/* Subject Cards */}
@@ -81,7 +120,7 @@ export function SubjectsTab({
           const hours = sessionHours[subject.id] ?? 0;
 
           return (
-            <div key={subject.id} className="surface-1 rounded-lg overflow-hidden">
+            <div key={subject.id} className="surface-1 rounded-lg overflow-hidden group">
               <button
                 onClick={() => setExpandedId(expanded ? null : subject.id)}
                 className="w-full text-left p-md hover:bg-surface-container-high transition-colors"
@@ -96,11 +135,25 @@ export function SubjectsTab({
                       {subject.name}
                     </span>
                   </div>
-                  {expanded ? (
-                    <ChevronDown className="w-4 h-4 text-muted-foreground" />
-                  ) : (
-                    <ChevronRight className="w-4 h-4 text-muted-foreground" />
-                  )}
+                  <div className="flex items-center gap-xs">
+                    <button
+                      onClick={(e) => { e.stopPropagation(); openEdit(subject); }}
+                      className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-foreground transition-all"
+                    >
+                      <Pencil className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={(e) => { e.stopPropagation(); setDeleteConfirm(subject); }}
+                      className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                    {expanded ? (
+                      <ChevronDown className="w-4 h-4 text-muted-foreground" />
+                    ) : (
+                      <ChevronRight className="w-4 h-4 text-muted-foreground" />
+                    )}
+                  </div>
                 </div>
 
                 <div className="flex items-center gap-md text-muted-foreground font-label-md text-label-md">
@@ -143,6 +196,10 @@ export function SubjectsTab({
                     mutateTopics={mutateTopics}
                     mutateSessions={mutateSessions}
                     color={subject.color}
+                  />
+                  <SessionHistory
+                    sessions={sessions.filter((s) => s.subject_id === subject.id)}
+                    mutateSessions={mutateSessions}
                   />
                 </div>
               )}
@@ -205,6 +262,52 @@ export function SubjectsTab({
           </form>
         )}
       </div>
+
+      {/* Edit Subject Dialog */}
+      {editSubject && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setEditSubject(null)} />
+          <div className="relative w-full max-w-sm bg-surface-container-low border border-outline-variant rounded-xl p-lg shadow-cmdk animate-scale-in">
+            <div className="flex items-center justify-between mb-md">
+              <h3 className="font-headline-md text-headline-md text-foreground">Edit Subject</h3>
+              <button onClick={() => setEditSubject(null)} className="text-muted-foreground hover:text-foreground">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="space-y-md">
+              <input autoFocus value={editName} onChange={(e) => setEditName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") saveEdit(); }} placeholder="Subject name" className="w-full bg-surface border border-outline-variant rounded px-sm py-sm font-body-md text-body-md text-foreground focus:outline-none focus:border-primary transition-colors" />
+              <input type="date" value={editExamDate} onChange={(e) => setEditExamDate(e.target.value)} className="w-full bg-surface border border-outline-variant rounded px-sm py-sm font-body-md text-body-md text-foreground focus:outline-none focus:border-primary transition-colors" />
+              <div className="flex items-center gap-sm">
+                <label className="font-label-md text-label-md text-muted-foreground">Color</label>
+                <input type="color" value={editColor} onChange={(e) => setEditColor(e.target.value)} className="w-8 h-8 rounded cursor-pointer border-0" />
+              </div>
+            </div>
+            <div className="flex justify-end gap-sm mt-lg">
+              <button onClick={() => setEditSubject(null)} className="px-sm py-xs rounded border border-outline-variant text-muted-foreground hover:text-foreground font-label-md text-label-md transition-colors">Cancel</button>
+              <button onClick={saveEdit} disabled={!editName.trim() || saving} className="px-sm py-xs rounded bg-primary-container text-on-primary-container font-label-md text-label-md hover:brightness-110 transition-all active:scale-[0.98] disabled:opacity-50">
+                {saving ? "Saving..." : "Save"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Subject Confirmation */}
+      {deleteConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setDeleteConfirm(null)} />
+          <div className="relative w-full max-w-sm bg-surface-container-low border border-outline-variant rounded-xl p-lg shadow-cmdk animate-scale-in">
+            <h3 className="font-title-lg text-title-lg mb-sm">Delete Subject?</h3>
+            <p className="text-body-md text-muted-foreground mb-lg">&quot;{deleteConfirm.name}&quot; and all its topics, sessions, and assessments will be permanently removed.</p>
+            <div className="flex justify-end gap-sm">
+              <button onClick={() => setDeleteConfirm(null)} className="px-sm py-xs rounded border border-outline-variant text-muted-foreground hover:text-foreground font-label-md text-label-md transition-colors">Cancel</button>
+              <button onClick={confirmDelete} disabled={deleting} className="px-sm py-xs rounded bg-destructive text-on-destructive font-label-md text-label-md hover:brightness-110 active:scale-[0.98] disabled:opacity-50">
+                {deleting ? "Deleting..." : "Delete"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

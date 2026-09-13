@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Plus, ChevronDown, ChevronRight } from "lucide-react";
+import { Plus, ChevronDown, ChevronRight, Pencil, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import type { Topic } from "@/lib/queries";
 import { SessionLog } from "./SessionLog";
@@ -42,6 +42,12 @@ export function TopicTree({
   const [creating, setCreating] = useState(false);
   const [sessionTopicId, setSessionTopicId] = useState<string | null>(null);
 
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editName, setEditName] = useState("");
+
+  const [deleteConfirm, setDeleteConfirm] = useState<Topic | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
   const supabase = createClient();
   const children = topics.filter((t) => t.parent_id === parentId);
 
@@ -78,6 +84,27 @@ export function TopicTree({
     mutateTopics();
   }
 
+  function startEdit(topic: Topic) {
+    setEditingId(topic.id);
+    setEditName(topic.name);
+  }
+
+  async function saveEdit(id: string) {
+    if (!editName.trim()) return;
+    await supabase.from("topics").update({ name: editName.trim() }).eq("id", id);
+    setEditingId(null);
+    mutateTopics();
+  }
+
+  async function confirmDeleteTopic() {
+    if (!deleteConfirm) return;
+    setDeleting(true);
+    await supabase.from("topics").delete().eq("id", deleteConfirm.id);
+    setDeleting(false);
+    setDeleteConfirm(null);
+    mutateTopics();
+  }
+
   if (children.length === 0 && !showAdd && parentId !== null) return null;
 
   return (
@@ -109,9 +136,20 @@ export function TopicTree({
                 <div className="w-3" />
               )}
 
-              <span className="font-body-md text-body-md text-foreground flex-1 min-w-0 truncate">
-                {topic.name}
-              </span>
+              {editingId === topic.id ? (
+                <input
+                  autoFocus
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  onBlur={() => saveEdit(topic.id)}
+                  onKeyDown={(e) => { if (e.key === "Enter") saveEdit(topic.id); if (e.key === "Escape") setEditingId(null); }}
+                  className="flex-1 bg-surface border border-outline-variant rounded px-xs py-[2px] font-body-md text-body-md text-foreground focus:outline-none focus:border-primary"
+                />
+              ) : (
+                <span className="font-body-md text-body-md text-foreground flex-1 min-w-0 truncate">
+                  {topic.name}
+                </span>
+              )}
 
               {lastReviewed !== null && (
                 <span className="font-label-md text-label-md text-muted-foreground">
@@ -130,6 +168,18 @@ export function TopicTree({
                 <option value="strong">Strong</option>
               </select>
 
+              <button
+                onClick={() => startEdit(topic)}
+                className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-foreground transition-opacity"
+              >
+                <Pencil className="w-3 h-3" />
+              </button>
+              <button
+                onClick={() => setDeleteConfirm(topic)}
+                className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-opacity"
+              >
+                <Trash2 className="w-3 h-3" />
+              </button>
               <button
                 onClick={() =>
                   setSessionTopicId(sessionTopicId === topic.id ? null : topic.id)
@@ -204,6 +254,23 @@ export function TopicTree({
             ×
           </button>
         </form>
+      )}
+
+      {/* Delete Topic Confirmation */}
+      {deleteConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setDeleteConfirm(null)} />
+          <div className="relative w-full max-w-sm bg-surface-container-low border border-outline-variant rounded-xl p-lg shadow-cmdk animate-scale-in">
+            <h3 className="font-title-lg text-title-lg mb-sm">Delete Topic?</h3>
+            <p className="text-body-md text-muted-foreground mb-lg">&quot;{deleteConfirm.name}&quot; and all its subtopics will be permanently removed.</p>
+            <div className="flex justify-end gap-sm">
+              <button onClick={() => setDeleteConfirm(null)} className="px-sm py-xs rounded border border-outline-variant text-muted-foreground hover:text-foreground font-label-md text-label-md transition-colors">Cancel</button>
+              <button onClick={confirmDeleteTopic} disabled={deleting} className="px-sm py-xs rounded bg-destructive text-on-destructive font-label-md text-label-md hover:brightness-110 active:scale-[0.98] disabled:opacity-50">
+                {deleting ? "Deleting..." : "Delete"}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

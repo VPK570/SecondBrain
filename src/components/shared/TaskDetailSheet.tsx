@@ -2,7 +2,7 @@
 
 import { useState, useRef, useCallback } from "react";
 import dynamic from "next/dynamic";
-import { X, FolderOpen, Calendar, Flag, Clock } from "lucide-react";
+import { X, FolderOpen, Calendar, Flag, Clock, Trash2 } from "lucide-react";
 
 interface TaskDetailSheetProps {
   open: boolean;
@@ -17,6 +17,7 @@ interface TaskDetailSheetProps {
   };
   projectName?: string;
   onUpdate: (field: string, value: unknown) => Promise<void>;
+  onDelete?: () => void;
 }
 
 const BlockNoteEditor = dynamic(() => import("./BlockNoteEditor"), {
@@ -24,9 +25,11 @@ const BlockNoteEditor = dynamic(() => import("./BlockNoteEditor"), {
   loading: () => <div className="min-h-[200px] animate-pulse bg-surface-container-low rounded" />,
 });
 
-export function TaskDetailSheet({ open, onClose, task, projectName, onUpdate }: TaskDetailSheetProps) {
+export function TaskDetailSheet({ open, onClose, task, projectName, onUpdate, onDelete }: TaskDetailSheetProps) {
   const [title, setTitle] = useState(task.title);
   const [dueDate, setDueDate] = useState(task.due_date?.split("T")[0] ?? "");
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const saveContent = useCallback(
@@ -50,9 +53,16 @@ export function TaskDetailSheet({ open, onClose, task, projectName, onUpdate }: 
             <FolderOpen className="w-4 h-4" />
             <span className="font-label-md text-label-md">{projectName ?? "No project"}</span>
           </div>
-          <button onClick={onClose} className="text-muted-foreground hover:text-foreground">
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-sm">
+            {onDelete && (
+              <button onClick={() => setShowDeleteConfirm(true)} className="text-muted-foreground hover:text-destructive">
+                <Trash2 className="w-4 h-4" />
+              </button>
+            )}
+            <button onClick={onClose} className="text-muted-foreground hover:text-foreground">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </header>
         <div className="flex-1 overflow-y-auto p-md space-y-lg">
           <div>
@@ -112,6 +122,31 @@ export function TaskDetailSheet({ open, onClose, task, projectName, onUpdate }: 
           </div>
         </div>
       </div>
+
+      {showDeleteConfirm && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center">
+          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setShowDeleteConfirm(false)} />
+          <div className="relative w-full max-w-sm bg-surface-container-low border border-outline-variant rounded-xl p-lg shadow-cmdk animate-scale-in">
+            <h3 className="font-title-lg text-title-lg mb-sm">Delete Task?</h3>
+            <p className="text-body-md text-muted-foreground mb-lg">&quot;{task.title}&quot; will be permanently removed.</p>
+            <div className="flex justify-end gap-sm">
+              <button onClick={() => setShowDeleteConfirm(false)} className="px-md py-xs rounded border border-outline-variant text-muted-foreground hover:text-foreground">Cancel</button>
+              <button
+                onClick={async () => {
+                  setDeleting(true);
+                  await onDelete?.();
+                  setDeleting(false);
+                  setShowDeleteConfirm(false);
+                }}
+                disabled={deleting}
+                className="px-md py-xs rounded bg-destructive text-on-destructive hover:brightness-110 active:scale-[0.98] disabled:opacity-50"
+              >
+                {deleting ? "Deleting..." : "Delete"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }

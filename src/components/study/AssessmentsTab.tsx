@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useMemo } from "react";
-import { Plus, X } from "lucide-react";
+import { Plus, X, Pencil, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import type { Subject, Assessment } from "@/lib/queries";
 
@@ -35,6 +35,18 @@ export function AssessmentsTab({
   const [obtainedMarks, setObtainedMarks] = useState("");
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
+
+  const [editAssessment, setEditAssessment] = useState<Assessment | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editSubjectId, setEditSubjectId] = useState("");
+  const [editType, setEditType] = useState("quiz");
+  const [editDate, setEditDate] = useState("");
+  const [editMaxMarks, setEditMaxMarks] = useState("");
+  const [editNotes, setEditNotes] = useState("");
+  const [updating, setUpdating] = useState(false);
+
+  const [deleteConfirm, setDeleteConfirm] = useState<Assessment | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const supabase = createClient();
   const subjectMap = useMemo(
@@ -91,6 +103,41 @@ export function AssessmentsTab({
     mutateAssessments();
   }
 
+  function openEdit(a: Assessment) {
+    setEditAssessment(a);
+    setEditTitle(a.title);
+    setEditSubjectId(a.subject_id);
+    setEditType(a.type);
+    setEditDate(a.date);
+    setEditMaxMarks(a.max_marks?.toString() ?? "");
+    setEditNotes(a.notes ?? "");
+  }
+
+  async function saveEdit() {
+    if (!editTitle.trim() || !editDate || !editAssessment) return;
+    setUpdating(true);
+    await supabase.from("assessments").update({
+      title: editTitle.trim(),
+      subject_id: editSubjectId,
+      type: editType,
+      date: editDate,
+      max_marks: editMaxMarks ? Number(editMaxMarks) : null,
+      notes: editNotes || null,
+    }).eq("id", editAssessment.id);
+    setUpdating(false);
+    setEditAssessment(null);
+    mutateAssessments();
+  }
+
+  async function confirmDelete() {
+    if (!deleteConfirm) return;
+    setDeleting(true);
+    await supabase.from("assessments").delete().eq("id", deleteConfirm.id);
+    setDeleting(false);
+    setDeleteConfirm(null);
+    mutateAssessments();
+  }
+
   function renderAssessment(a: Assessment) {
     const subject = subjectMap[a.subject_id];
     const pct =
@@ -99,7 +146,7 @@ export function AssessmentsTab({
         : null;
 
     return (
-      <div key={a.id} className="flex items-center gap-sm px-md py-sm hover:bg-surface-container-high transition-colors">
+      <div key={a.id} className="flex items-center gap-sm px-md py-sm hover:bg-surface-container-high transition-colors group">
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-sm">
             <span className="font-body-md text-body-md text-foreground truncate">
@@ -158,6 +205,15 @@ export function AssessmentsTab({
             />
           </div>
         )}
+
+        <div className="flex items-center gap-xs opacity-0 group-hover:opacity-100 transition-opacity">
+          <button onClick={() => openEdit(a)} className="text-muted-foreground hover:text-foreground">
+            <Pencil className="w-4 h-4" />
+          </button>
+          <button onClick={() => setDeleteConfirm(a)} className="text-muted-foreground hover:text-destructive">
+            <Trash2 className="w-4 h-4" />
+          </button>
+        </div>
       </div>
     );
   }
@@ -323,6 +379,60 @@ export function AssessmentsTab({
             </button>
           </div>
         </form>
+      )}
+
+      {/* Edit Assessment Dialog */}
+      {editAssessment && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setEditAssessment(null)} />
+          <div className="relative w-full max-w-sm bg-surface-container-low border border-outline-variant rounded-xl p-lg shadow-cmdk animate-scale-in">
+            <div className="flex items-center justify-between mb-md">
+              <h3 className="font-headline-md text-headline-md text-foreground">Edit Assessment</h3>
+              <button onClick={() => setEditAssessment(null)} className="text-muted-foreground hover:text-foreground">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="space-y-sm">
+              <input autoFocus value={editTitle} onChange={(e) => setEditTitle(e.target.value)} placeholder="Title" className="w-full bg-surface border border-outline-variant rounded px-sm py-sm font-body-md text-body-md text-foreground focus:outline-none focus:border-primary transition-colors" />
+              <select value={editSubjectId} onChange={(e) => setEditSubjectId(e.target.value)} className="w-full bg-surface border border-outline-variant rounded px-sm py-sm font-body-md text-body-md text-foreground focus:outline-none focus:border-primary transition-colors">
+                {subjects.map((s) => (<option key={s.id} value={s.id}>{s.name}</option>))}
+              </select>
+              <select value={editType} onChange={(e) => setEditType(e.target.value)} className="w-full bg-surface border border-outline-variant rounded px-sm py-sm font-body-md text-body-md text-foreground focus:outline-none focus:border-primary transition-colors">
+                <option value="quiz">Quiz</option>
+                <option value="test">Test</option>
+                <option value="midterm">Midterm</option>
+                <option value="final">Final</option>
+                <option value="other">Other</option>
+              </select>
+              <input type="date" value={editDate} onChange={(e) => setEditDate(e.target.value)} className="w-full bg-surface border border-outline-variant rounded px-sm py-sm font-body-md text-body-md text-foreground focus:outline-none focus:border-primary transition-colors" />
+              <input type="number" min={1} value={editMaxMarks} onChange={(e) => setEditMaxMarks(e.target.value)} placeholder="Max marks (optional)" className="w-full bg-surface border border-outline-variant rounded px-sm py-sm font-body-md text-body-md text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary transition-colors" />
+              <input value={editNotes} onChange={(e) => setEditNotes(e.target.value)} placeholder="Notes (optional)" className="w-full bg-surface border border-outline-variant rounded px-sm py-sm font-body-md text-body-md text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary transition-colors" />
+            </div>
+            <div className="flex justify-end gap-sm mt-lg">
+              <button onClick={() => setEditAssessment(null)} className="px-sm py-xs rounded border border-outline-variant text-muted-foreground hover:text-foreground font-label-md text-label-md transition-colors">Cancel</button>
+              <button onClick={saveEdit} disabled={!editTitle.trim() || !editDate || updating} className="px-sm py-xs rounded bg-primary-container text-on-primary-container font-label-md text-label-md hover:brightness-110 transition-all active:scale-[0.98] disabled:opacity-50">
+                {updating ? "Saving..." : "Save"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Assessment Confirmation */}
+      {deleteConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setDeleteConfirm(null)} />
+          <div className="relative w-full max-w-sm bg-surface-container-low border border-outline-variant rounded-xl p-lg shadow-cmdk animate-scale-in">
+            <h3 className="font-title-lg text-title-lg mb-sm">Delete Assessment?</h3>
+            <p className="text-body-md text-muted-foreground mb-lg">&quot;{deleteConfirm.title}&quot; will be permanently removed.</p>
+            <div className="flex justify-end gap-sm">
+              <button onClick={() => setDeleteConfirm(null)} className="px-sm py-xs rounded border border-outline-variant text-muted-foreground hover:text-foreground font-label-md text-label-md transition-colors">Cancel</button>
+              <button onClick={confirmDelete} disabled={deleting} className="px-sm py-xs rounded bg-destructive text-on-destructive font-label-md text-label-md hover:brightness-110 active:scale-[0.98] disabled:opacity-50">
+                {deleting ? "Deleting..." : "Delete"}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

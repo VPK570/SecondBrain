@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useMemo } from "react";
-import { Plus, CheckCircle2, X } from "lucide-react";
+import { Plus, CheckCircle2, X, Pencil, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import type { Subject, Assignment } from "@/lib/queries";
 
@@ -31,6 +31,16 @@ export function AssignmentsTab({
   const [priority, setPriority] = useState("medium");
   const [saving, setSaving] = useState(false);
   const [filter, setFilter] = useState<"all" | "todo" | "done">("all");
+
+  const [editAssignment, setEditAssignment] = useState<Assignment | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editSubjectId, setEditSubjectId] = useState("");
+  const [editDueDate, setEditDueDate] = useState("");
+  const [editPriority, setEditPriority] = useState("medium");
+  const [updating, setUpdating] = useState(false);
+
+  const [deleteConfirm, setDeleteConfirm] = useState<Assignment | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const supabase = createClient();
   const subjectMap = useMemo(
@@ -85,6 +95,37 @@ export function AssignmentsTab({
   async function toggleDone(id: string, currentStatus: string) {
     const newStatus = currentStatus === "done" ? "todo" : "done";
     await supabase.from("assignments").update({ status: newStatus }).eq("id", id);
+    mutateAssignments();
+  }
+
+  function openEdit(a: Assignment) {
+    setEditAssignment(a);
+    setEditTitle(a.title);
+    setEditSubjectId(a.subject_id);
+    setEditDueDate(a.due_date);
+    setEditPriority(a.priority);
+  }
+
+  async function saveEdit() {
+    if (!editTitle.trim() || !editDueDate || !editAssignment) return;
+    setUpdating(true);
+    await supabase.from("assignments").update({
+      title: editTitle.trim(),
+      subject_id: editSubjectId,
+      due_date: editDueDate,
+      priority: editPriority,
+    }).eq("id", editAssignment.id);
+    setUpdating(false);
+    setEditAssignment(null);
+    mutateAssignments();
+  }
+
+  async function confirmDelete() {
+    if (!deleteConfirm) return;
+    setDeleting(true);
+    await supabase.from("assignments").delete().eq("id", deleteConfirm.id);
+    setDeleting(false);
+    setDeleteConfirm(null);
     mutateAssignments();
   }
 
@@ -205,6 +246,15 @@ export function AssignmentsTab({
                       ? "Tomorrow"
                       : `in ${days}d`}
                   </span>
+
+                  <div className="flex items-center gap-xs opacity-0 group-hover:opacity-100 transition-opacity">
+                    <button onClick={() => openEdit(a)} className="text-muted-foreground hover:text-foreground">
+                      <Pencil className="w-4 h-4" />
+                    </button>
+                    <button onClick={() => setDeleteConfirm(a)} className="text-muted-foreground hover:text-destructive">
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
               );
             })}
@@ -292,6 +342,56 @@ export function AssignmentsTab({
             </button>
           </div>
         </form>
+      )}
+
+      {/* Edit Assignment Dialog */}
+      {editAssignment && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setEditAssignment(null)} />
+          <div className="relative w-full max-w-sm bg-surface-container-low border border-outline-variant rounded-xl p-lg shadow-cmdk animate-scale-in">
+            <div className="flex items-center justify-between mb-md">
+              <h3 className="font-headline-md text-headline-md text-foreground">Edit Assignment</h3>
+              <button onClick={() => setEditAssignment(null)} className="text-muted-foreground hover:text-foreground">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="space-y-sm">
+              <input autoFocus value={editTitle} onChange={(e) => setEditTitle(e.target.value)} placeholder="Title" className="w-full bg-surface border border-outline-variant rounded px-sm py-sm font-body-md text-body-md text-foreground focus:outline-none focus:border-primary transition-colors" />
+              <select value={editSubjectId} onChange={(e) => setEditSubjectId(e.target.value)} className="w-full bg-surface border border-outline-variant rounded px-sm py-sm font-body-md text-body-md text-foreground focus:outline-none focus:border-primary transition-colors">
+                {subjects.map((s) => (<option key={s.id} value={s.id}>{s.name}</option>))}
+              </select>
+              <input type="date" value={editDueDate} onChange={(e) => setEditDueDate(e.target.value)} className="w-full bg-surface border border-outline-variant rounded px-sm py-sm font-body-md text-body-md text-foreground focus:outline-none focus:border-primary transition-colors" />
+              <select value={editPriority} onChange={(e) => setEditPriority(e.target.value)} className="w-full bg-surface border border-outline-variant rounded px-sm py-sm font-body-md text-body-md text-foreground focus:outline-none focus:border-primary transition-colors">
+                <option value="low">Low priority</option>
+                <option value="medium">Medium priority</option>
+                <option value="high">High priority</option>
+              </select>
+            </div>
+            <div className="flex justify-end gap-sm mt-lg">
+              <button onClick={() => setEditAssignment(null)} className="px-sm py-xs rounded border border-outline-variant text-muted-foreground hover:text-foreground font-label-md text-label-md transition-colors">Cancel</button>
+              <button onClick={saveEdit} disabled={!editTitle.trim() || !editDueDate || updating} className="px-sm py-xs rounded bg-primary-container text-on-primary-container font-label-md text-label-md hover:brightness-110 transition-all active:scale-[0.98] disabled:opacity-50">
+                {updating ? "Saving..." : "Save"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Assignment Confirmation */}
+      {deleteConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setDeleteConfirm(null)} />
+          <div className="relative w-full max-w-sm bg-surface-container-low border border-outline-variant rounded-xl p-lg shadow-cmdk animate-scale-in">
+            <h3 className="font-title-lg text-title-lg mb-sm">Delete Assignment?</h3>
+            <p className="text-body-md text-muted-foreground mb-lg">&quot;{deleteConfirm.title}&quot; will be permanently removed.</p>
+            <div className="flex justify-end gap-sm">
+              <button onClick={() => setDeleteConfirm(null)} className="px-sm py-xs rounded border border-outline-variant text-muted-foreground hover:text-foreground font-label-md text-label-md transition-colors">Cancel</button>
+              <button onClick={confirmDelete} disabled={deleting} className="px-sm py-xs rounded bg-destructive text-on-destructive font-label-md text-label-md hover:brightness-110 active:scale-[0.98] disabled:opacity-50">
+                {deleting ? "Deleting..." : "Delete"}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
