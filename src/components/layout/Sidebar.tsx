@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import { Plus, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { navItems, footerItems } from "@/lib/navConfig";
+import { navItems, footerItems, isNavItemActive } from "@/lib/navConfig";
 
 export function Sidebar() {
   const pathname = usePathname();
@@ -56,8 +56,8 @@ export function Sidebar() {
       <aside className="hidden md:flex flex-col h-screen w-64 border-r border-outline-variant bg-surface-container-low shrink-0 p-md">
         {/* Brand */}
         <div className="flex items-center gap-sm mb-lg">
-          <div className="w-8 h-8 rounded-full bg-primary-container flex items-center justify-center text-on-primary-container">
-            <span className="text-sm font-bold">SB</span>
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary-container text-on-primary-container">
+            <span className="font-headline-sm text-headline-sm font-bold">SB</span>
           </div>
           <div>
             <h1 className="font-headline-md text-headline-md font-semibold text-foreground leading-tight tracking-tight">
@@ -70,17 +70,17 @@ export function Sidebar() {
         </div>
 
         {/* Navigation */}
-        <nav className="flex-1 flex flex-col gap-xs">
+        <nav className="flex flex-1 flex-col gap-xs overflow-y-auto no-scrollbar">
           {navItems.map((item) => {
-            const isActive = pathname === item.href;
+            const isActive = isNavItemActive(pathname, item.href);
             return (
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex items-center gap-md px-sm py-xs rounded-lg transition-all duration-200 active:scale-[0.98] font-body-md text-body-md ${
+                className={`flex items-center gap-md rounded-lg px-sm py-[10px] font-body-md text-body-md transition-all duration-200 active:scale-[0.98] ${
                   isActive
-                    ? "bg-secondary-container text-secondary-foreground font-medium"
-                    : "text-muted-foreground hover:text-foreground hover:bg-surface-container-high"
+                    ? "bg-primary-container/20 font-medium text-primary"
+                    : "text-muted-foreground hover:bg-surface-container-high hover:text-foreground"
                 }`}
               >
                 <item.icon className="w-5 h-5" />
@@ -91,7 +91,7 @@ export function Sidebar() {
 
           <button
             onClick={() => setShowDialog(true)}
-            className="mt-md w-full bg-primary-container text-on-primary-container font-medium py-sm px-md rounded transition-colors hover:brightness-110 active:scale-[0.98] flex items-center justify-center gap-sm"
+            className="mt-md flex w-full items-center justify-center gap-sm rounded-lg bg-primary-container px-md py-sm font-medium text-on-primary-container transition-colors hover:bg-primary active:scale-[0.98]"
           >
             <Plus className="w-4 h-4" />
             Add Project
@@ -104,7 +104,7 @@ export function Sidebar() {
             <Link
               key={item.href}
               href={item.href}
-              className="flex items-center gap-md px-sm py-xs text-muted-foreground hover:text-foreground hover:bg-surface-container-high transition-colors duration-200 rounded-lg active:scale-[0.98] font-body-md text-body-md"
+              className="flex items-center gap-md rounded-lg px-sm py-[10px] font-body-md text-body-md text-muted-foreground transition-colors duration-200 hover:bg-surface-container-high hover:text-foreground active:scale-[0.98]"
             >
               <item.icon className="w-5 h-5" />
               <span>{item.label}</span>

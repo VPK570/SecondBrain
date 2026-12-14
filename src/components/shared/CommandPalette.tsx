@@ -79,15 +79,15 @@ export function CommandPalette({ open, onOpen, onClose }: CommandPaletteProps) {
     }
     setSearching(true);
     const pattern = `%${q}%`;
-    const [tasks, projects, dumps] = await Promise.all([
+    const [tasks, projects, inbox] = await Promise.all([
       supabase.from("tasks").select("id, title, status").ilike("title", pattern).limit(5),
       supabase.from("projects").select("id, title").ilike("title", pattern).limit(5),
-      supabase.from("inbox_dumps").select("id, raw_text").ilike("raw_text", pattern).limit(5),
+      supabase.from("inbox_items").select("id, body").ilike("body", pattern).limit(5),
     ]);
     const items: SearchResult[] = [
       ...(tasks.data?.map((t) => ({ id: t.id, title: t.title, type: "task" as const, status: t.status })) ?? []),
       ...(projects.data?.map((p) => ({ id: p.id, title: p.title, type: "project" as const })) ?? []),
-      ...(dumps.data?.map((d) => ({ id: d.id, title: d.raw_text.slice(0, 80), type: "inbox" as const })) ?? []),
+      ...(inbox.data?.map((d) => ({ id: d.id, title: d.body.slice(0, 80), type: "inbox" as const })) ?? []),
     ];
     setResults(items);
     setSearching(false);
@@ -133,7 +133,7 @@ export function CommandPalette({ open, onOpen, onClose }: CommandPaletteProps) {
       onClose();
       if (data) router.push(`/projects/${data.id}`);
     } else if (quickAction === "quick-capture") {
-      await supabase.from("inbox_dumps").insert({ raw_text: actionInput.trim(), user_id: userId });
+      await supabase.from("inbox_items").insert({ body: actionInput.trim(), source: "typed", state: "inbox", user_id: userId });
       onClose();
       router.push("/");
     }
@@ -150,7 +150,7 @@ export function CommandPalette({ open, onOpen, onClose }: CommandPaletteProps) {
   const typeLabels = {
     task: "Task",
     project: "Project",
-    inbox: "Brain Dump",
+    inbox: "Inbox Item",
   };
 
   if (!open) return null;

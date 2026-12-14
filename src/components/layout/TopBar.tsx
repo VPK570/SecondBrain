@@ -1,6 +1,7 @@
 "use client";
 
-import { Search, Menu, Command } from "lucide-react";
+import Link from "next/link";
+import { Search, Command } from "lucide-react";
 
 interface TopBarProps {
   onSearchClick?: () => void;
@@ -8,49 +9,33 @@ interface TopBarProps {
 
 export function TopBar({ onSearchClick }: TopBarProps) {
   return (
-    <header className="flex justify-between items-center px-lg w-full h-16 shrink-0 bg-background z-10 sticky top-0 max-w-[1200px] mx-auto">
-      {/* Mobile Menu */}
-      <div className="md:hidden flex items-center gap-md">
-        <button className="text-muted-foreground hover:text-foreground transition-colors">
-          <Menu className="w-5 h-5" />
-        </button>
-        <span className="font-headline-md text-headline-md text-foreground font-semibold tracking-tight">
-          Second Brain
-        </span>
-      </div>
-
-      {/* Desktop Search Bar */}
-      <div className="hidden md:flex flex-1 max-w-md mx-md relative group rounded-lg border border-outline-variant bg-surface-container-low overflow-hidden focus-within:border-primary transition-colors">
-        <div className="absolute inset-y-0 left-0 flex items-center pl-sm pointer-events-none text-muted-foreground">
-          <Search className="w-4 h-4" />
-        </div>
+    <header className="sticky top-0 z-10 mx-auto hidden h-16 w-full max-w-[1200px] shrink-0 items-center justify-between bg-background px-lg md:flex">
+      <div className="relative w-full max-w-md">
+        <Search className="absolute left-sm top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         <input
           onClick={onSearchClick}
-          className="w-full bg-transparent border-none text-foreground font-body-md py-sm pl-xl pr-12 focus:ring-0 placeholder:text-muted-foreground/50 outline-none cursor-pointer"
-          placeholder="Search or Type Command..."
-          type="text"
           readOnly
+          aria-label="Search or run a command"
+          className="w-full cursor-pointer rounded-lg border border-outline-variant bg-transparent py-sm pl-xl pr-12 font-body-md text-body-md text-foreground placeholder:text-muted-foreground/50 focus:border-primary focus:outline-none focus:ring-0"
+          placeholder="Search or type a command..."
+          type="text"
         />
-        <div className="absolute inset-y-0 right-0 flex items-center pr-sm pointer-events-none">
-          <span className="font-mono text-mono text-[#888888] flex items-center gap-1">
-            <Command className="w-3 h-3" />K
-          </span>
+        <div className="absolute right-sm top-1/2 flex -translate-y-1/2 items-center gap-xs rounded border border-outline-variant bg-surface-container px-xs py-[2px] font-label-sm text-label-sm text-muted-foreground">
+          <Command className="h-3 w-3" />
+          <span>K</span>
         </div>
       </div>
 
-      {/* Actions */}
-      <div className="flex items-center gap-md ml-auto">
-        <div className="flex items-center gap-sm">
-          <button
-            onClick={onSearchClick}
-            className="md:hidden w-8 h-8 flex items-center justify-center rounded-full text-muted-foreground hover:text-foreground hover:bg-surface-container-high transition-colors"
-          >
-            <Search className="w-5 h-5" />
-          </button>
-          <button className="ml-xs w-8 h-8 rounded-full bg-surface-container-high overflow-hidden border border-outline-variant hover:border-outline transition-colors cursor-pointer flex items-center justify-center">
-            <span className="text-xs font-medium text-muted-foreground">U</span>
-          </button>
-        </div>
+      <div className="ml-auto flex items-center gap-md">
+        <Link
+          href="/more"
+          aria-label="Open profile"
+          className="flex h-9 w-9 items-center justify-center rounded-full border border-outline-variant bg-surface-container-high transition-colors hover:border-outline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        >
+          <span aria-hidden="true" className="text-xs font-medium text-muted-foreground">
+            U
+          </span>
+        </Link>
       </div>
     </header>
   );
