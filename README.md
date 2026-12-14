@@ -1,6 +1,6 @@
 # Second Brain & Life Assistant PWA
 
-![CI](https://github.com/krishna/SecondBrain/actions/workflows/ci.yml/badge.svg)
+![CI](https://github.com/VPK570/SecondBrain/actions/workflows/ci.yml/badge.svg)
 
 A secure, offline-first, AI-powered "Second Brain" designed for lightning-fast mobile capture and deep desktop management. Think of it as your personal operating system — tasks, notes, habits, money, and learning, all unified by AI.
 
