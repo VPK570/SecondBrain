@@ -1,8 +1,10 @@
 # Supabase Database Schema
 
+> **Legacy reference:** This file predates the numbered migrations. Use [`docs/migrations`](migrations) as the source of truth.
+
 ## Current Tables (Phase 1-5)
 
-Run this script in your Supabase SQL Editor to set up your core tables and security policies.
+The SQL below is retained for historical context. Do not run it on an existing database.
 
 ```sql
 -- 1. Projects Table
