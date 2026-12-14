@@ -10,11 +10,11 @@ export default async function AnalyticsPage() {
   const [
     { data: tasks },
     { data: projects },
-    { data: dumps },
+    { data: inbox },
   ] = await Promise.all([
     supabase.from("tasks").select("id, status, created_at").eq("user_id", user.id),
     supabase.from("projects").select("id").eq("user_id", user.id),
-    supabase.from("inbox_dumps").select("id").eq("user_id", user.id),
+    supabase.from("inbox_items").select("id, body, source, state, suggested_type, extracted_data, converted_task_id, created_at, processed_at").eq("user_id", user.id),
   ]);
 
   return (
@@ -22,7 +22,7 @@ export default async function AnalyticsPage() {
       userId={user.id}
       initialTasks={tasks ?? []}
       initialProjects={projects ?? []}
-      initialDumps={dumps ?? []}
+      initialInbox={inbox ?? []}
     />
   );
 }

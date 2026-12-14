@@ -1,20 +1,20 @@
 "use client";
 
 import { useMemo } from "react";
-import { useTasks, useProjects, useInboxDumps } from "@/lib/queries";
+import { useTasks, useProjects, useInboxItems, type InboxItem } from "@/lib/queries";
 import { buildWeeklyDayCounts } from "@/lib/weeklyCounts";
 
 interface AnalyticsClientProps {
   userId: string;
   initialTasks: { id: string; status: string; created_at: string }[];
   initialProjects: { id: string }[];
-  initialDumps: { id: string }[];
+  initialInbox: InboxItem[];
 }
 
-export function AnalyticsClient({ userId, initialTasks, initialProjects, initialDumps }: AnalyticsClientProps) {
+export function AnalyticsClient({ userId, initialTasks, initialProjects, initialInbox }: AnalyticsClientProps) {
   const { tasks } = useTasks(userId, initialTasks as never);
   const { projects } = useProjects(userId, initialProjects as never);
-  const { inboxDumps } = useInboxDumps(userId, initialDumps as never);
+  const { items } = useInboxItems(userId, initialInbox);
 
   const { completedCount, activeCount, weeklyCompleted, weeklyActive } = useMemo(() => {
     const now = new Date();
@@ -38,13 +38,13 @@ export function AnalyticsClient({ userId, initialTasks, initialProjects, initial
   }, [tasks]);
 
   const projectsCount = projects.length;
-  const dumpsCount = inboxDumps.length;
+  const inboxCount = items.filter((item) => item.state === "inbox").length;
 
   const stats = [
     { label: "Tasks Completed", value: completedCount.toString() },
     { label: "Active Tasks", value: activeCount.toString() },
     { label: "Projects", value: projectsCount.toString() },
-    { label: "Brain Dumps", value: dumpsCount.toString() },
+    { label: "Inbox Items", value: inboxCount.toString() },
   ];
 
   const dayLabels = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];

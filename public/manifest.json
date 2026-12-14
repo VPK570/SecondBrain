@@ -4,8 +4,8 @@
   "description": "Your personal task manager and second brain",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0a0a0a",
-  "theme_color": "#0a0a0a",
+  "background_color": "#121413",
+  "theme_color": "#121413",
   "icons": [
     {
       "src": "/icons/icon.svg",

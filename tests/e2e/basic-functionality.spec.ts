@@ -10,6 +10,7 @@ test.describe("Navigation & Layout", () => {
     await page.goto("/");
     await expect(page.locator('a[href="/"]')).toBeVisible();
     await expect(page.locator('a[href="/today"]')).toBeVisible();
+    await expect(page.locator('a[href="/projects"]')).toBeVisible();
     await expect(page.locator('a[href="/review"]')).toBeVisible();
     await expect(page.locator('a[href="/analytics"]')).toBeVisible();
     await expect(page.locator('button:has-text("Add Project")')).toBeVisible();
@@ -18,7 +19,7 @@ test.describe("Navigation & Layout", () => {
   test("active nav link is highlighted on today page", async ({ page }) => {
     await page.goto("/today");
     const todayLink = page.locator('a[href="/today"]');
-    await expect(todayLink).toHaveClass(/bg-secondary-container/);
+    await expect(todayLink).toHaveClass(/bg-primary-container\/20/);
   });
 
   test("Cmd+K opens command palette", async ({ page }) => {
@@ -33,8 +34,8 @@ test.describe("Navigation & Layout", () => {
 test.describe("Project CRUD", () => {
   test("projects page renders with heading", async ({ page }) => {
     await page.goto("/projects");
-    await expect(page.locator("h2:has-text('Projects')")).toBeVisible();
-    await expect(page.locator("text=/\\d+ project/")).toBeVisible();
+    await expect(page.locator("h1:has-text('Plans')")).toBeVisible();
+    await expect(page.locator("button:has-text('Projects (')")).toBeVisible();
   });
 
   test("can create a project via sidebar dialog", async ({ page }) => {
@@ -54,7 +55,7 @@ test.describe("Project CRUD", () => {
   test("project detail page shows kanban columns", async ({ page }) => {
     await page.goto("/projects");
     // Click the first project card
-    const firstCard = page.locator('a[href^="/projects/"]').first();
+    const firstCard = page.locator("article").first();
     await firstCard.click();
 
     await expect(page.locator("text=To Do")).toBeVisible({ timeout: 10000 });
@@ -64,7 +65,7 @@ test.describe("Project CRUD", () => {
 
   test("can switch between kanban and list view", async ({ page }) => {
     await page.goto("/projects");
-    await page.locator('a[href^="/projects/"]').first().click();
+    await page.locator("article").first().click();
     await expect(page.locator("text=To Do")).toBeVisible({ timeout: 10000 });
 
     // Switch to list view
@@ -81,7 +82,7 @@ test.describe("Project CRUD", () => {
 
   test("can switch between tasks and notes tab", async ({ page }) => {
     await page.goto("/projects");
-    await page.locator('a[href^="/projects/"]').first().click();
+    await page.locator("article").first().click();
     await expect(page.locator("button:has-text('Tasks')")).toBeVisible({ timeout: 10000 });
 
     // Switch to notes
@@ -100,7 +101,7 @@ test.describe("Project CRUD", () => {
 test.describe("Task CRUD with Due Dates", () => {
   test("add task dialog opens with title, date picker, and status", async ({ page }) => {
     await page.goto("/projects");
-    await page.locator('a[href^="/projects/"]').first().click();
+    await page.locator("article").first().click();
     await expect(page.locator("button:has-text('Add Task')").first()).toBeVisible({ timeout: 10000 });
 
     await page.locator("button:has-text('Add Task')").first().click();
@@ -114,7 +115,7 @@ test.describe("Task CRUD with Due Dates", () => {
   test("can create task with due date", async ({ page }) => {
     const taskTitle = `E2E Task ${UNIQUE}`;
     await page.goto("/projects");
-    await page.locator('a[href^="/projects/"]').first().click();
+    await page.locator("article").first().click();
     await expect(page.locator("button:has-text('Add Task')").first()).toBeVisible({ timeout: 10000 });
 
     await page.locator("button:has-text('Add Task')").first().click();
@@ -134,7 +135,7 @@ test.describe("Task CRUD with Due Dates", () => {
     const todayTask = `E2E Today Task ${UNIQUE}`;
     const farTask = `E2E Far Task ${UNIQUE}`;
     await page.goto("/projects");
-    await page.locator('a[href^="/projects/"]').first().click();
+    await page.locator("article").first().click();
     await expect(page.locator("button:has-text('Add Task')").first()).toBeVisible({ timeout: 10000 });
 
     // Create task due today
@@ -152,7 +153,7 @@ test.describe("Task CRUD with Due Dates", () => {
   test("can open task detail sheet and see due date", async ({ page }) => {
     const taskTitle = `E2E Detail Task ${UNIQUE}`;
     await page.goto("/projects");
-    await page.locator('a[href^="/projects/"]').first().click();
+    await page.locator("article").first().click();
     await expect(page.locator("button:has-text('Add Task')").first()).toBeVisible({ timeout: 10000 });
 
     // Create a task first
@@ -166,9 +167,7 @@ test.describe("Task CRUD with Due Dates", () => {
     await page.locator(`text=${taskTitle}`).click();
 
     // Sheet should be visible with due date
-    await expect(page.locator("label:has-text('Due Date')")).toBeVisible({ timeout: 5000 });
-    const dateInput = page.locator("label:has-text('Due Date') + input[type='date']");
-    await expect(dateInput).toBeVisible();
+    await expect(page.locator('input[aria-label="Due date"]')).toBeVisible({ timeout: 5000 });
   });
 
   test("can update task due date in detail sheet", async ({ page }) => {
@@ -178,7 +177,7 @@ test.describe("Task CRUD with Due Dates", () => {
     const tomorrowStr = tomorrow.toISOString().split("T")[0];
 
     await page.goto("/projects");
-    await page.locator('a[href^="/projects/"]').first().click();
+    await page.locator("article").first().click();
     await expect(page.locator("button:has-text('Add Task')").first()).toBeVisible({ timeout: 10000 });
 
     // Create a task
@@ -190,22 +189,22 @@ test.describe("Task CRUD with Due Dates", () => {
 
     // Open detail sheet
     await page.locator(`text=${taskTitle}`).click();
-    await expect(page.locator("label:has-text('Due Date')")).toBeVisible({ timeout: 5000 });
+    const dateInput = page.locator('input[aria-label="Due date"]');
+    await expect(dateInput).toBeVisible({ timeout: 5000 });
 
     // Change the due date
-    const dateInput = page.locator("label:has-text('Due Date') + input[type='date']");
     await dateInput.fill(tomorrowStr);
     await dateInput.blur();
 
     // Close the sheet and verify the card shows "Tomorrow"
-    await page.locator("div.fixed.inset-0.bg-black\\/50").click();
+    await page.locator('button[aria-label="Go back"]').click();
     await expect(page.locator("text=Tomorrow")).toBeVisible({ timeout: 5000 });
   });
 
   test("per-column add button creates task in correct status", async ({ page }) => {
     const taskTitle = `E2E InProgress Task ${UNIQUE}`;
     await page.goto("/projects");
-    await page.locator('a[href^="/projects/"]').first().click();
+    await page.locator("article").first().click();
     await expect(page.locator("text=In Progress")).toBeVisible({ timeout: 10000 });
 
     // Find the In Progress column and click its add button
@@ -232,29 +231,20 @@ test.describe("Task CRUD with Due Dates", () => {
 test.describe("Today Page", () => {
   test("today page renders with heading and date", async ({ page }) => {
     await page.goto("/today");
-    await expect(page.locator("h2:has-text('Today')")).toBeVisible({ timeout: 10000 });
-    // Should show the current date
-    const dateText = new Date().toLocaleDateString("en-US", {
-      weekday: "long",
-      month: "long",
-      day: "numeric",
-    });
-    await expect(page.locator(`text=${dateText}`)).toBeVisible();
+    await expect(page.locator("h1")).toContainText(/Good (morning|afternoon|evening)/, { timeout: 10000 });
+    await expect(page.locator("text=Your Focus")).toBeVisible();
+    await expect(page.locator("text=Daily Rhythm")).toBeVisible();
   });
 
   test("today page shows tasks or empty state", async ({ page }) => {
     await page.goto("/today");
-    await expect(page.locator("h2:has-text('Today')")).toBeVisible({ timeout: 10000 });
-
-    // Either shows task count or empty state
-    const hasTasks = await page.locator("text=/\\d+ tasks today/").isVisible();
-    const hasEmpty = await page.locator("text=No tasks due today").isVisible();
-    expect(hasTasks || hasEmpty).toBe(true);
+    await expect(page.locator("h1")).toContainText(/Good (morning|afternoon|evening)/, { timeout: 10000 });
+    await expect(page.locator("text=Inbox to Process")).toBeVisible();
   });
 
   test("can toggle task completion on today page", async ({ page }) => {
     await page.goto("/today");
-    await expect(page.locator("h2:has-text('Today')")).toBeVisible({ timeout: 10000 });
+    await expect(page.locator("h1")).toContainText(/Good (morning|afternoon|evening)/, { timeout: 10000 });
 
     // Find a clickable task row (if any exist)
     const taskRows = page.locator("div.cursor-pointer");
@@ -265,33 +255,34 @@ test.describe("Today Page", () => {
     }
 
     const firstTask = taskRows.first();
-    const taskText = await firstTask.locator("p").first().textContent();
+    const taskText = await firstTask.locator("span").first().textContent();
 
-    // Click to toggle
+    // Click to open detail; completing happens in the sheet
     await firstTask.click();
+    await expect(page.locator('button[aria-label="Go back"]')).toBeVisible();
 
-    // The task should still be visible (just toggled state)
-    await expect(page.locator(`text=${taskText}`)).toBeVisible();
+    // The task should still be visible in the list behind the sheet
+    await expect(page.locator(`text=${taskText}`).first()).toBeVisible();
   });
 });
 
-// ─── Dashboard ──────────────────────────────────────────────────────
+// ─── Inbox ──────────────────────────────────────────────────────────
 
-test.describe("Dashboard", () => {
-  test("dashboard renders stats and weekly chart", async ({ page }) => {
+test.describe("Inbox", () => {
+  test("inbox renders filters and progress", async ({ page }) => {
     await page.goto("/");
-    await expect(page.locator("h2:has-text('Good')")).toBeVisible({ timeout: 10000 });
-    await expect(page.locator("text=Tasks to Review")).toBeVisible();
-    await expect(page.locator("text=Active Projects")).toBeVisible();
-    await expect(page.locator("text=Sync Status")).toBeVisible();
-    // Weekly density chart has 7 bars
-    await expect(page.locator("text=Weekly Density")).toBeVisible();
+    await expect(page.locator("h1:has-text('Inbox')")).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole("tab", { name: "All" })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "Tasks" })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "Notes" })).toBeVisible();
   });
 
-  test("dashboard shows stream panel", async ({ page }) => {
+  test("inbox shows either captured items or the empty state", async ({ page }) => {
     await page.goto("/");
-    await expect(page.locator("text=Stream")).toBeVisible({ timeout: 10000 });
-    await expect(page.locator("text=AI Sorted")).toBeVisible();
+    await expect(page.locator("h1:has-text('Inbox')")).toBeVisible({ timeout: 10000 });
+    const hasItems = await page.locator("article").first().isVisible();
+    const hasEmpty = await page.locator("text=Inbox zero").isVisible();
+    expect(hasItems || hasEmpty).toBe(true);
   });
 });
 
@@ -321,7 +312,7 @@ test.describe("Login & Auth", () => {
     await expect(page.locator("button:has-text('Send Magic Link')")).toBeVisible();
   });
 
-  test("authenticated user is redirected from login to dashboard", async ({ page }) => {
+  test("authenticated user is redirected from login to inbox", async ({ page }) => {
     await page.goto("/login");
     // Should be redirected to / since we have auth state
     await expect(page).toHaveURL("/", { timeout: 10000 });

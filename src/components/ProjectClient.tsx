@@ -413,7 +413,7 @@ export function ProjectClient({ project, userId, initialTasks }: ProjectClientPr
                 <select value={editStatus} onChange={(e) => setEditStatus(e.target.value)} className="w-full bg-surface border border-outline-variant rounded px-sm py-sm font-body-md text-body-md text-foreground focus:outline-none focus:border-primary transition-colors">
                   <option value="active">Active</option>
                   <option value="paused">Paused</option>
-                  <option value="done">Done</option>
+                  <option value="completed">Completed</option>
                   <option value="archived">Archived</option>
                 </select>
               </div>

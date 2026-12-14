@@ -7,14 +7,25 @@ import { createClient } from "@/lib/supabase/client";
 
 const supabase = createClient();
 
+export interface ChecklistItem {
+  id: string;
+  text: string;
+  done: boolean;
+}
+
 export interface Task {
   id: string;
   title: string;
   status: string;
   priority?: string | null;
   due_date: string | null;
+  scheduled_for?: string | null;
+  completed_at?: string | null;
+  snoozed_until?: string | null;
   project_id: string | null;
   content?: string | null;
+  checklist?: ChecklistItem[] | null;
+  estimated_minutes?: number | null;
   is_unsure?: boolean;
   google_calendar_event_id?: string | null;
   created_at?: string;
@@ -33,10 +44,16 @@ export interface Project {
   created_at?: string;
 }
 
-export interface InboxDump {
+export interface InboxItem {
   id: string;
-  raw_text: string;
+  body: string;
+  source: "typed" | "voice" | "share" | "import" | "ai";
+  state: "inbox" | "processing" | "converted" | "dismissed";
+  suggested_type: "task" | "note" | "idea" | null;
+  extracted_data: Record<string, unknown>;
+  converted_task_id: string | null;
   created_at: string;
+  processed_at: string | null;
 }
 
 export interface Subject {
@@ -89,7 +106,10 @@ export interface Assignment {
 }
 
 const TASK_SELECT =
-  "id, title, status, priority, due_date, project_id, content, is_unsure, google_calendar_event_id, created_at, projects!left(id, title)";
+  "id, title, status, priority, due_date, scheduled_for, completed_at, snoozed_until, project_id, content, checklist, estimated_minutes, is_unsure, google_calendar_event_id, created_at, updated_at, projects!left(id, title)";
+
+const INBOX_SELECT =
+  "id, body, source, state, suggested_type, extracted_data, converted_task_id, created_at, processed_at";
 
 // ponytail: one realtime channel per user, refcounted; any table change
 // revalidates the matching SWR key so the cache mirrors the DB.
@@ -122,8 +142,8 @@ function ensureRealtime(userId: string) {
     )
     .on(
       "postgres_changes",
-      { event: "*", schema: "public", table: "inbox_dumps", filter: `user_id=eq.${userId}` },
-      () => globalMutate(`inbox_dumps:${userId}`)
+      { event: "*", schema: "public", table: "inbox_items", filter: `user_id=eq.${userId}` },
+      () => globalMutate(`inbox_items:${userId}`)
     )
     .on(
       "postgres_changes",
@@ -204,15 +224,15 @@ export function useProjects(userId?: string, fallback?: Project[]) {
   return { projects: data ?? [], mutate };
 }
 
-export function useInboxDumps(userId?: string, fallback?: InboxDump[]) {
-  const { data } = useSWR<InboxDump[]>(
-    userId ? `inbox_dumps:${userId}` : null,
+export function useInboxItems(userId?: string, fallback?: InboxItem[]) {
+  const { data, mutate, isLoading } = useSWR<InboxItem[]>(
+    userId ? `inbox_items:${userId}` : null,
     async () =>
-      ((await supabase.from("inbox_dumps").select("id, raw_text, created_at").eq("user_id", userId!).order("created_at", { ascending: false }).limit(5)).data ?? []) as InboxDump[],
+      ((await supabase.from("inbox_items").select(INBOX_SELECT).eq("user_id", userId!).order("created_at", { ascending: false }).limit(100)).data ?? []) as InboxItem[],
     { fallbackData: fallback, revalidateOnFocus: true, dedupingInterval: 5000 }
   );
   useRealtime(userId);
-  return { inboxDumps: data ?? [] };
+  return { items: data ?? [], mutate, isLoading };
 }
 
 export function useProjectTasks(userId: string | undefined, projectId: string, fallback?: Task[]) {
