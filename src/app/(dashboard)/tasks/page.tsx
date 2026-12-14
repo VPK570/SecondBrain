@@ -9,7 +9,7 @@ export default async function TasksPage() {
 
   const { data: tasks } = await supabase
     .from("tasks")
-    .select("id, title, status, priority, due_date, project_id, content, projects!left(id, title)")
+    .select("id, title, status, priority, due_date, scheduled_for, completed_at, snoozed_until, project_id, content, checklist, estimated_minutes, is_unsure, projects!left(id, title)")
     .eq("user_id", user.id)
     .order("created_at", { ascending: false });
 
