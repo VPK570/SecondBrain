@@ -1,106 +1,111 @@
-# Second Brain & Life Assistant PWA
+# Second Brain
 
 ![CI](https://github.com/VPK570/SecondBrain/actions/workflows/ci.yml/badge.svg)
 
-A secure, offline-first, AI-powered "Second Brain" designed for lightning-fast mobile capture and deep desktop management. Think of it as your personal operating system — tasks, notes, habits, money, and learning, all unified by AI.
+A mobile-first personal task manager and second brain built with Next.js and Supabase. Capture from a PWA, triage an inbox, plan the day, and keep projects, habits, and study work in one place.
 
-## Core Features
+## Features
 
-### Built Now
-- **Mobile Capture First:** Optimized PWA interface for dumping thoughts, tasks, and notes on the go.
-- **Project & Task Management:** Multi-project support with Kanban boards (drag-and-drop) and orphan task handling.
-- **Notion-Style Editor:** Rich-text block editing for project notes and task descriptions using @blocknote/react.
-- **Habits Tracker:** Daily check-in, count-based habits, calendar heatmap, streak tracking.
-- **Study Tracker:** Subjects, hierarchical topics with confidence levels, smart revision scoring, assessments, assignments, session logging.
-- **Analytics:** Weekly task completion charts, stat cards for key metrics.
-- **Zero-Cost & Secure:** Hosted on Vercel with database Row-Level Security (RLS) via Supabase.
-
-### Coming Soon
-- **AI Brain Dump Parsing:** Automatically classify unstructured text into tasks, notes, or todos using Gemini.
-- **Standalone Todo List:** Quick-add todos with due dates, recurrence, and tags.
-- **Notes System:** Free-form Notion-style notes with folders, tags, and search.
-- **Ideation Pipeline:** Brain dump → AI parses into tasks, notes, or todos with confidence scoring.
-- **Money Tracking:** Income/expenses, category budgets, monthly financial summaries.
-- **AI Assistant:** Daily briefs, natural language input, smart suggestions across all modules.
+- **Quick capture:** Save tasks, notes, and ideas to an inbox from the mobile shell or command palette.
+- **Inbox and Today:** Triage captures, schedule work, and focus on the current day.
+- **Tasks and projects:** Kanban project boards, orphan tasks, priorities, checklists, estimates, and task detail.
+- **Habits:** Daily check-ins, streaks, and calendar history.
+- **Study tracker:** Subjects, topics, revision scoring, assessments, assignments, and session logs.
+- **Analytics:** Weekly completion and habit metrics.
+- **PWA:** Installable mobile shell with service-worker caching for static assets.
+- **Auth and data:** Supabase Auth with Google OAuth and row-level security.
+- **Google Calendar:** Optional calendar sync from settings.
 
 ## Tech Stack
-- **Framework:** Next.js 14 (App Router, TypeScript)
-- **Styling:** Tailwind CSS (custom design system)
-- **Database & Auth:** Supabase (PostgreSQL + RLS + Google OAuth)
-- **Data Fetching:** SWR with Supabase Realtime revalidation
-- **Editor:** @blocknote/react
-- **PWA:** @ducanh2912/next-pwa
-- **Drag & Drop:** @hello-pangea/dnd
-- **Icons:** lucide-react
 
-## Development Status
+- **Framework:** Next.js 14 App Router, TypeScript
+- **Styling:** Tailwind CSS with the Obsidian Grove design tokens
+- **Database and auth:** Supabase Postgres, Auth, Realtime, and RLS
+- **Data fetching:** SWR
+- **Editor:** BlockNote
+- **PWA:** `@ducanh2912/next-pwa`
+- **Drag and drop:** `@hello-pangea/dnd`
+- **Icons:** `lucide-react`
 
-| Phase | Status |
-|-------|--------|
-| Phase 1: Foundation & Auth | ✅ Done |
-| Phase 2: Core Layouts | ✅ Done |
-| Phase 3: Tasks & Projects | ✅ Done |
-| Phase 4: AI Brain Dump | 🔲 Placeholder — no API route yet |
-| Phase 5: Integrations & Polish | 🔲 Not started |
-| Phase 6: Todo Module | 🔲 Future |
-| Phase 7: Notes Module | 🔲 Future |
-| Phase 8: Ideation Enhancement | 🔲 Future |
-| Phase 9: Life & Learning | ✅ Habits + Study Tracker built |
-| Phase 10: Money Tracking | 🔲 Future |
-| Phase 11: AI Assistant | 🔲 Future |
+## Status
+
+| Area | Status |
+|------|--------|
+| Foundation, auth, RLS | Done |
+| Mobile shell and Obsidian Grove theme | Done |
+| Inbox, Today, tasks, projects | Done |
+| Habits, study, analytics | Done |
+| Google Calendar sync | Done |
+| AI brain dump | Planned |
+| Money tracking, notes, assistant | Planned |
 
 ## Getting Started
 
 ```bash
-# Install dependencies
-npm install
-
-# Set up environment variables
+npm ci
 cp .env.example .env.local
-# Fill in Supabase, Gemini, and Google Calendar keys
 
-# Run database schema
-# Copy SQL from docs/DATABASE_SCHEMA.md into Supabase SQL Editor
+# Fill in the Supabase, Gemini, and Google Calendar values in .env.local.
+# Apply the SQL files in docs/migrations in numeric order in the Supabase SQL Editor.
 
-# Start development server
 npm run dev
+```
+
+For a production build on a low-memory machine:
+
+```bash
+NODE_OPTIONS=--max-old-space-size=3072 npm run build
+```
+
+## Scripts
+
+```bash
+npm run dev             # development server
+npm run build           # production build
+npm run start           # serve the production build
+npm run lint            # ESLint
+npm run test            # Vitest
+npm run test:coverage   # Vitest with coverage
+npm run test:e2e        # Playwright
 ```
 
 ## Project Structure
 
-```
+```text
 src/
 ├── app/
 │   ├── (auth)/login/page.tsx
 │   ├── (dashboard)/
-│   │   ├── layout.tsx
-│   │   ├── page.tsx              ← Dashboard/Inbox
+│   │   ├── page.tsx              # Inbox
 │   │   ├── today/page.tsx
 │   │   ├── tasks/page.tsx
 │   │   ├── projects/
-│   │   │   ├── page.tsx          ← Projects list
-│   │   │   └── [id]/page.tsx     ← Project detail + Kanban
 │   │   ├── habits/page.tsx
 │   │   ├── study/page.tsx
 │   │   ├── review/page.tsx
 │   │   ├── analytics/page.tsx
-│   │   └── settings/page.tsx
+│   │   ├── settings/page.tsx
+│   │   └── more/page.tsx
 │   └── auth/callback/route.ts
 ├── components/
-│   ├── layout/                   ← Sidebar, TopBar, MobileNav
-│   ├── shared/                   ← CommandPalette, TaskDetailSheet, BlockNoteEditor, etc.
-│   ├── study/                    ← SubjectsTab, TopicTree, RevisionTab, etc.
-│   └── *.tsx                     ← Page-level client components (DashboardClient, HabitsClient, etc.)
+│   ├── layout/                   # BottomSheet, CaptureSheet, MobileNav, Sidebar, TopBar
+│   ├── shared/                   # CommandPalette, TaskDetailSheet, BlockNoteEditor
+│   ├── study/
+│   └── *Client.tsx               # InboxClient, TodayClient, ProjectsListClient, etc.
 └── lib/
-    ├── supabase/                 ← Client & server helpers
-    ├── queries.ts                ← SWR hooks + Supabase Realtime
-    ├── habitQueries.ts           ← Habits SWR hooks
-    ├── dashboardViews.ts         ← Derived dashboard data
-    ├── smartRevision.ts          ← Study revision priority scoring
-    └── *.ts                      ← Utilities (timeAgo, formatDue, groupByDay, etc.)
+    ├── supabase/
+    ├── queries.ts
+    ├── habitQueries.ts
+    ├── navConfig.ts
+    ├── smartRevision.ts
+    └── utilities
 ```
 
 ## Documentation
 
-- [Development Roadmap](docs/ROADMAP.md) — Full phase breakdown with checkboxes
-- [Database Schema](docs/DATABASE_SCHEMA.md) — SQL for all tables (current + future)
+- [Development roadmap](docs/ROADMAP.md)
+- [Database migrations](docs/migrations)
+
+## License
+
+MIT. See [LICENSE](LICENSE).

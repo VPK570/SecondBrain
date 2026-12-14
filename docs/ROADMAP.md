@@ -5,12 +5,12 @@
 ### Phase 1: Foundation & Auth
 - [x] Connect Supabase client and configure environment variables.
 - [x] Build `/login` page with Google OAuth.
-- [x] Set up database tables (`projects`, `tasks`, `inbox_dumps`) with Row Level Security.
+- [x] Set up database tables (`projects`, `tasks`, `inbox_items`) with Row Level Security.
 
-### Phase 2: Core Layouts (Stitch UI Implementation)
-- [x] Implement Desktop Layout: Persistent sidebar, top command bar (`Cmd+K`), and dashboard shell.
-- [x] Implement Mobile Layout: Bottom navigation bar, responsive shell.
-- [x] Build shared components: Sidebar, TopBar, MobileNav, CommandPalette, StatCard, StreamItem.
+### Phase 2: Core Layouts (Obsidian Grove UI)
+- [x] Implement desktop layout: persistent sidebar, top command bar (`Cmd+K`), and responsive shell.
+- [x] Implement mobile layout: bottom navigation, quick capture sheet, and More hub.
+- [x] Build shared components: Sidebar, TopBar, MobileNav, BottomSheet, CaptureSheet, CommandPalette, StreamItem.
 
 ### Phase 3: Tasks & Projects (The Backbone)
 - [x] Build the Project CRUD interface (`/projects`).
@@ -24,10 +24,10 @@
 - [ ] Build the "Unsure Pile" (`/review`) UI for ambiguous AI classifications.
 
 ### Phase 5: Integrations & Polish
-- [ ] Integrate Google Calendar API for automatic deadline syncing.
-- [ ] Integrate @blocknote/react block editor for task detail views.
-- [ ] Finalize @ducanh2912/next-pwa manifest and offline caching rules.
-- [ ] Add PWA icons (192x192, 512x512).
+- [x] Integrate Google Calendar API for automatic deadline syncing.
+- [x] Integrate @blocknote/react block editor for task detail views.
+- [x] Finalize @ducanh2912/next-pwa manifest and offline caching rules.
+- [x] Add PWA icon and maskable manifest entry.
 
 ---
 
@@ -62,7 +62,7 @@
 - [ ] Learning goals with progress bars (`/life/learning`).
 - [ ] Reading list (books, articles, videos, podcasts).
 - [ ] Analytics integration (habit charts, learning progress).
-- [x] Database tables: `habits`, `habit_logs`, `learning_goals`, `reading_list`.
+- [x] Database tables: `habits`, `habit_logs`.
 
 ### Phase 10: Money Tracking
 - [ ] Build income/expenses tracker (`/money`).
