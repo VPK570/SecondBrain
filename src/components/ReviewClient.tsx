@@ -1,61 +1,64 @@
 "use client";
 
-import { useState } from "react";
-import { AlertTriangle, Check, X, Folder, ChevronDown } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
-import { runMutation, type DbResult } from "@/lib/mutate";
-import { useProjects } from "@/lib/queries";
-
-interface UnsureItem {
-  id: string;
-  title: string;
-  content: Record<string, unknown>;
-  created_at: string;
-}
+import { useMemo, useState } from "react";
+import { AlertTriangle, Check, X, Folder, ChevronDown, Pencil, CalendarDays } from "lucide-react";
+import { useProjects, useTasks, type Task } from "@/lib/queries";
+import { deleteTask, updateTask } from "@/lib/taskActions";
+import { formatDueChip } from "@/lib/parseQuickAdd";
+import { isAllDayValue } from "@/lib/recurrence";
 
 interface ReviewClientProps {
   userId: string;
-  items: UnsureItem[];
+  items: Task[];
+}
+
+function dueLabel(due: string | null) {
+  if (!due) return null;
+  const allDay = isAllDayValue(due);
+  return formatDueChip({ dueDate: allDay ? due.slice(0, 10) : due, hasTime: !allDay });
 }
 
 export function ReviewClient({ userId, items }: ReviewClientProps) {
+  const { tasks, isLoading } = useTasks(userId);
   const { projects } = useProjects(userId);
-  const [itemList, setItemList] = useState<UnsureItem[]>(items);
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
-  const supabase = createClient();
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editDue, setEditDue] = useState("");
 
-  // Remove optimistically; put the item back if the write fails.
-  async function resolve(id: string, request: () => PromiseLike<DbResult>, errorMsg: string) {
-    const previous = itemList;
-    setItemList((prev) => prev.filter((item) => item.id !== id));
-    const res = await runMutation({ request, revalidateKeys: [`tasks:${userId}`], errorMsg });
-    if (!res.ok) setItemList(previous);
+  // Live list from the shared task cache; server-rendered items until it loads.
+  const itemList = useMemo(() => {
+    const source = isLoading && tasks.length === 0 ? items : tasks;
+    return source.filter((t) => t.is_unsure && t.status !== "done");
+  }, [tasks, items, isLoading]);
+
+  function handleAccept(task: Task) {
+    return updateTask(userId, task, { is_unsure: false });
   }
 
-  function handleAccept(id: string) {
-    return resolve(
-      id,
-      () => supabase.from("tasks").update({ is_unsure: false, status: "todo" }).eq("id", id).select("id"),
-      "Couldn't accept item"
-    );
-  }
-
-  function handleMoveToProject(id: string, projectId: string) {
+  function handleMoveToProject(task: Task, projectId: string) {
     setOpenDropdown(null);
-    return resolve(
-      id,
-      () =>
-        supabase
-          .from("tasks")
-          .update({ project_id: projectId, is_unsure: false, status: "todo" })
-          .eq("id", id)
-          .select("id"),
-      "Couldn't move item"
-    );
+    return updateTask(userId, task, { project_id: projectId, is_unsure: false });
   }
 
-  function handleDiscard(id: string) {
-    return resolve(id, () => supabase.from("tasks").delete().eq("id", id).select("id"), "Couldn't discard item");
+  function handleDiscard(task: Task) {
+    return deleteTask(userId, task);
+  }
+
+  function startEdit(task: Task) {
+    setEditingId(task.id);
+    setEditTitle(task.title);
+    setEditDue(task.due_date ? task.due_date.slice(0, 10) : "");
+  }
+
+  async function saveEdit(task: Task) {
+    if (!editTitle.trim()) return;
+    const ok = await updateTask(userId, task, {
+      title: editTitle.trim(),
+      due_date: editDue || null,
+      is_unsure: false,
+    });
+    if (ok) setEditingId(null);
   }
 
   return (
@@ -93,30 +96,70 @@ export function ReviewClient({ userId, items }: ReviewClientProps) {
               {/* Source & Confidence */}
               <div className="flex items-center justify-between">
                 <span className="font-label-md text-label-md text-muted-foreground uppercase tracking-wider text-[10px]">
-                  Brain Dump
+                  AI capture
                 </span>
                 <span className="font-mono text-mono text-muted-foreground text-[11px]">
-                  {new Date(item.created_at).toLocaleDateString()}
+                  {item.created_at ? new Date(item.created_at).toLocaleDateString() : ""}
                 </span>
               </div>
 
-              {/* Raw Text */}
-              <p className="font-body-lg text-body-lg text-foreground">
-                &ldquo;{item.title}&rdquo;
-              </p>
-
-              {/* AI Suggestion */}
-              <div className="flex items-center gap-sm text-muted-foreground">
-                <span className="font-label-md text-label-md">Type:</span>
-                <span className="font-label-md text-label-md text-primary bg-primary-container/10 px-xs py-[2px] rounded border border-primary-container/20">
-                  Task
-                </span>
-              </div>
+              {editingId === item.id ? (
+                <form
+                  className="flex flex-col gap-sm"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    saveEdit(item);
+                  }}
+                >
+                  <input
+                    value={editTitle}
+                    onChange={(e) => setEditTitle(e.target.value)}
+                    aria-label="Title"
+                    autoFocus
+                    className="w-full rounded border border-outline-variant bg-surface px-sm py-xs font-body-md text-body-md text-foreground focus:border-primary focus:outline-none"
+                  />
+                  <div className="flex items-center gap-sm">
+                    <input
+                      type="date"
+                      value={editDue}
+                      onChange={(e) => setEditDue(e.target.value)}
+                      aria-label="Due date"
+                      className="rounded border border-outline-variant bg-surface px-sm py-xs font-body-md text-body-md text-foreground [color-scheme:dark] focus:border-primary focus:outline-none"
+                    />
+                    <button type="submit" className="rounded bg-primary-container px-sm py-xs font-label-md text-label-md text-on-primary-container">
+                      Save
+                    </button>
+                    <button type="button" onClick={() => setEditingId(null)} className="px-sm py-xs font-label-md text-label-md text-muted-foreground">
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <>
+                  <p className="font-body-lg text-body-lg text-foreground">&ldquo;{item.title}&rdquo;</p>
+                  <div className="flex flex-wrap items-center gap-sm text-muted-foreground">
+                    <span className="font-label-md text-label-md text-primary bg-primary-container/10 px-xs py-[2px] rounded border border-primary-container/20">
+                      Task
+                    </span>
+                    {dueLabel(item.due_date) && (
+                      <span className="inline-flex items-center gap-1 font-label-md text-label-md">
+                        <CalendarDays className="h-3.5 w-3.5" /> {dueLabel(item.due_date)}
+                      </span>
+                    )}
+                    {item.project_id && (
+                      <span className="inline-flex items-center gap-1 font-label-md text-label-md">
+                        <Folder className="h-3.5 w-3.5" />
+                        {projects.find((p) => p.id === item.project_id)?.title ?? "Project"}
+                      </span>
+                    )}
+                  </div>
+                </>
+              )}
 
               {/* Actions */}
-              <div className="flex items-center gap-sm pt-sm border-t border-outline-variant">
+              <div className="flex flex-wrap items-center gap-sm pt-sm border-t border-outline-variant">
                 <button
-                  onClick={() => handleAccept(item.id)}
+                  onClick={() => handleAccept(item)}
                   className="flex items-center gap-xs px-sm py-xs rounded bg-primary-container text-on-primary-container font-label-md text-label-md hover:brightness-110 transition-all active:scale-[0.98]"
                 >
                   <Check className="w-4 h-4" />
@@ -143,7 +186,7 @@ export function ReviewClient({ userId, items }: ReviewClientProps) {
                         projects.map((project) => (
                           <button
                             key={project.id}
-                            onClick={() => handleMoveToProject(item.id, project.id)}
+                            onClick={() => handleMoveToProject(item, project.id)}
                             className="w-full flex items-center gap-sm px-sm py-xs hover:bg-surface-container-high transition-colors text-left font-body-md text-body-md text-foreground"
                           >
                             <Folder className="w-4 h-4 text-muted-foreground shrink-0" />
@@ -156,7 +199,15 @@ export function ReviewClient({ userId, items }: ReviewClientProps) {
                 </div>
 
                 <button
-                  onClick={() => handleDiscard(item.id)}
+                  onClick={() => startEdit(item)}
+                  className="flex items-center gap-xs px-sm py-xs rounded border border-outline-variant text-muted-foreground hover:text-foreground hover:bg-surface-container-high font-label-md text-label-md transition-colors active:scale-[0.98]"
+                >
+                  <Pencil className="w-4 h-4" />
+                  Edit
+                </button>
+
+                <button
+                  onClick={() => handleDiscard(item)}
                   className="flex items-center gap-xs px-sm py-xs rounded border border-outline-variant text-muted-foreground hover:text-destructive hover:bg-destructive/10 font-label-md text-label-md transition-colors active:scale-[0.98] ml-auto"
                 >
                   <X className="w-4 h-4" />

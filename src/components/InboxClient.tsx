@@ -9,6 +9,8 @@ import {
   Inbox as InboxIcon,
   Lightbulb,
   ListTodo,
+  Loader2,
+  Wand2,
   Sparkles,
   StickyNote,
 } from "lucide-react";
@@ -17,6 +19,9 @@ import { useInboxItems, type InboxItem } from "@/lib/queries";
 import { timeAgo } from "@/lib/timeAgo";
 import { runMutation } from "@/lib/mutate";
 import { createTask } from "@/lib/taskActions";
+import { requestAiParse } from "@/lib/ai/client";
+import { applyAiResult, summarize } from "@/lib/ai/apply";
+import { toast } from "@/lib/toast";
 
 interface InboxClientProps {
   userId: string;
@@ -42,6 +47,7 @@ export function InboxClient({ userId, initialItems }: InboxClientProps) {
   const { items } = useInboxItems(userId, initialItems);
   const [filter, setFilter] = useState<Filter>("all");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [bulkProgress, setBulkProgress] = useState<{ done: number; total: number } | null>(null);
 
   const inboxItems = useMemo(
     () => items.filter((item) => item.state === "inbox"),
@@ -89,6 +95,43 @@ export function InboxClient({ userId, initialItems }: InboxClientProps) {
     setBusyId(null);
   }
 
+  function isAiProcessed(item: InboxItem) {
+    return Boolean((item.extracted_data as { ai_processed?: boolean } | null)?.ai_processed);
+  }
+
+  /** Send one inbox item through the AI and file the results. Returns false on failure. */
+  async function processWithAi(item: InboxItem, quiet = false) {
+    setBusyId(item.id);
+    try {
+      const result = await requestAiParse({ text: item.body });
+      if (result.items.length === 0) {
+        if (!quiet) toast.info("The AI found nothing actionable in that item.");
+        return true;
+      }
+      const summary = await applyAiResult(userId, result, { source: "ai", sourceItemId: item.id });
+      if (!quiet) (summary.failed ? toast.error : toast.success)(summarize(summary));
+      return summary.failed === 0;
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "AI processing failed");
+      return false;
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function processAll() {
+    const queue = inboxItems.filter((i) => !isAiProcessed(i));
+    setBulkProgress({ done: 0, total: queue.length });
+    let ok = 0;
+    for (let index = 0; index < queue.length; index++) {
+      if (await processWithAi(queue[index], true)) ok++;
+      else break; // stop on first failure (quota, offline…)
+      setBulkProgress({ done: index + 1, total: queue.length });
+    }
+    setBulkProgress(null);
+    if (ok) toast.success(`Processed ${ok} item${ok > 1 ? "s" : ""}. Check Today and Review.`);
+  }
+
   async function archive(item: InboxItem, state: "converted" | "dismissed") {
     setBusyId(item.id);
     const patch = {
@@ -126,6 +169,25 @@ export function InboxClient({ userId, initialItems }: InboxClientProps) {
           />
         </div>
       </section>
+
+      {inboxItems.filter((i) => !isAiProcessed(i)).length >= 2 && (
+        <button
+          type="button"
+          onClick={processAll}
+          disabled={bulkProgress !== null || busyId !== null}
+          className="flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-primary/30 bg-primary/10 px-md font-label-md text-label-md text-primary transition-colors hover:bg-primary/15 disabled:opacity-60"
+        >
+          {bulkProgress ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" /> Processing {bulkProgress.done + 1} of {bulkProgress.total}…
+            </>
+          ) : (
+            <>
+              <Wand2 className="h-4 w-4" /> Sort everything with AI
+            </>
+          )}
+        </button>
+      )}
 
       <div className="-mx-gutter flex items-center gap-sm overflow-x-auto px-gutter py-1 no-scrollbar md:mx-0 md:px-0" role="tablist">
         {filters.map((option) => {
@@ -198,6 +260,18 @@ export function InboxClient({ userId, initialItems }: InboxClientProps) {
                     <CheckCircle2 className="h-[18px] w-[18px]" />
                     Task
                   </button>
+                  {!isAiProcessed(item) && (
+                    <button
+                      type="button"
+                      onClick={() => processWithAi(item)}
+                      disabled={busy || bulkProgress !== null}
+                      title="Sort with AI"
+                      aria-label="Sort with AI"
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-surface-container-high text-primary transition-colors hover:bg-surface-bright disabled:opacity-50"
+                    >
+                      {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Wand2 className="h-5 w-5" />}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => archive(item, "converted")}
