@@ -8,6 +8,9 @@ import { runMutation } from "@/lib/mutate";
 import { createTask } from "@/lib/taskActions";
 import { formatDueChip, parseQuickAdd } from "@/lib/parseQuickAdd";
 import { toast } from "@/lib/toast";
+import { VoiceRecorder } from "@/components/shared/VoiceRecorder";
+import { applyAiResult, summarize } from "@/lib/ai/apply";
+import type { AiParseResponse } from "@/lib/ai/client";
 import { BottomSheet } from "./BottomSheet";
 
 type CaptureType = "task" | "note" | "idea";
@@ -100,6 +103,28 @@ export function CaptureSheet({ open, onClose }: CaptureSheetProps) {
       }
     },
     [body, onClose, saving, supabase, type, userId, parsed, dueChip]
+  );
+
+  const handleVoiceResult = useCallback(
+    async (result: AiParseResponse) => {
+      const uid = userId ?? (await supabase.auth.getUser()).data.user?.id;
+      if (!uid) {
+        toast.error("You need to sign in to capture.");
+        return;
+      }
+      if (result.items.length === 0) {
+        toast.info(result.transcript ? `Heard “${result.transcript}” but found nothing to add.` : "Didn't catch anything.");
+        return;
+      }
+      const summary = await applyAiResult(uid, result, { source: "voice" });
+      if (summary.failed === 0) {
+        toast.success(summarize(summary));
+        onClose();
+      } else {
+        toast.error(summarize(summary));
+      }
+    },
+    [userId, supabase, onClose]
   );
 
   return (
@@ -205,6 +230,7 @@ export function CaptureSheet({ open, onClose }: CaptureSheetProps) {
           >
             Save &amp; add another
           </button>
+          <VoiceRecorder onResult={handleVoiceResult} onError={(message) => toast.error(message)} />
         </div>
       </div>
     </BottomSheet>
