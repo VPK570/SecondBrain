@@ -33,6 +33,14 @@ export const metadata: Metadata = {
   description: "Your personal task manager and second brain",
   manifest: "/manifest.json",
   applicationName: "Second Brain",
+  icons: {
+    icon: [
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/icon.svg", type: "image/svg+xml" },
+    ],
+    apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180" }],
+  },
+  other: { "mobile-web-app-capable": "yes" },
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
