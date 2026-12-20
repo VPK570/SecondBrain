@@ -38,6 +38,7 @@ vi.mock("@/lib/supabase/client", () => ({
 
 vi.mock("@/lib/queries", () => ({
   useInboxItems: () => ({ items: [] }),
+  useProjects: () => ({ projects: [] }),
 }));
 
 let container: HTMLDivElement | null = null;

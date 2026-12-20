@@ -12,7 +12,7 @@ import {
   type NavItem,
 } from "@/lib/navConfig";
 import { useInboxItems } from "@/lib/queries";
-import { CaptureSheet } from "./CaptureSheet";
+import { CaptureSheet, OPEN_CAPTURE_EVENT } from "./CaptureSheet";
 
 const controlClass =
   "relative flex min-h-[44px] min-w-[56px] flex-col items-center justify-center gap-1 py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-lg";
@@ -51,6 +51,20 @@ export function MobileNav() {
     createClient()
       .auth.getUser()
       .then(({ data: { user } }) => setUserId(user?.id));
+  }, []);
+
+  // Open capture from the PWA "Quick capture" shortcut (/?capture=1) or from
+  // anywhere in the app via window.dispatchEvent(new Event(OPEN_CAPTURE_EVENT)).
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("capture") === "1") {
+      setCaptureOpen(true);
+      url.searchParams.delete("capture");
+      window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+    }
+    const open = () => setCaptureOpen(true);
+    window.addEventListener(OPEN_CAPTURE_EVENT, open);
+    return () => window.removeEventListener(OPEN_CAPTURE_EVENT, open);
   }, []);
 
   const { items } = useInboxItems(userId);

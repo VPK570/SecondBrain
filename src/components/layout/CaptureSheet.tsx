@@ -1,12 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, Check, Lightbulb, ListTodo, StickyNote } from "lucide-react";
-import { useSWRConfig } from "swr";
+import { ArrowRight, CalendarDays, Check, Flag, Folder, Lightbulb, ListTodo, StickyNote } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { useProjects } from "@/lib/queries";
+import { runMutation } from "@/lib/mutate";
+import { createTask } from "@/lib/taskActions";
+import { formatDueChip, parseQuickAdd } from "@/lib/parseQuickAdd";
+import { toast } from "@/lib/toast";
 import { BottomSheet } from "./BottomSheet";
 
 type CaptureType = "task" | "note" | "idea";
+
+export const OPEN_CAPTURE_EVENT = "sb:open-capture";
 
 const intents: { value: CaptureType; label: string; icon: typeof ListTodo }[] = [
   { value: "task", label: "Task", icon: ListTodo },
@@ -21,66 +27,79 @@ interface CaptureSheetProps {
 
 export function CaptureSheet({ open, onClose }: CaptureSheetProps) {
   const supabase = useMemo(() => createClient(), []);
-  const { mutate } = useSWRConfig();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [body, setBody] = useState("");
-  const [type, setType] = useState<CaptureType>("note");
+  const [chosenType, setChosenType] = useState<CaptureType | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
+  const { projects } = useProjects(userId ?? undefined);
 
   useEffect(() => {
     if (!open) return;
-    setSaved(false);
-    setError(null);
+    setSaved(null);
     supabase.auth.getUser().then(({ data: { user } }) => setUserId(user?.id ?? null));
   }, [open, supabase]);
+
+  const parsed = useMemo(() => parseQuickAdd(body, projects), [body, projects]);
+  const hasTaskSignals = Boolean(parsed.dueDate || parsed.priority || parsed.project);
+  // Dates, !priority or #project imply a task unless the user picked a type.
+  const type: CaptureType = chosenType ?? (hasTaskSignals ? "task" : "note");
+  const dueChip = formatDueChip(parsed);
 
   const save = useCallback(
     async (keepOpen = false) => {
       if (!body.trim() || saving) return;
       setSaving(true);
-      setError(null);
 
       const uid = userId ?? (await supabase.auth.getUser()).data.user?.id;
       if (!uid) {
         setSaving(false);
-        setError("You need to sign in to capture.");
+        toast.error("You need to sign in to capture.");
         return;
       }
 
-      const { error: insertError } = await supabase
-        .from("inbox_items")
-        .insert({
-          user_id: uid,
-          body: body.trim(),
-          source: "typed",
-          state: "inbox",
-          suggested_type: type,
+      let ok = false;
+      let message = "Captured to Inbox";
+      if (type === "task") {
+        const created = await createTask(uid, {
+          title: parsed.title || body.trim(),
+          due_date: parsed.dueDate,
+          priority: parsed.priority ?? undefined,
+          project_id: parsed.project?.id ?? null,
         });
+        ok = Boolean(created);
+        message = dueChip ? `Task added · ${dueChip}` : "Task added";
+      } else {
+        const res = await runMutation({
+          request: () =>
+            supabase
+              .from("inbox_items")
+              .insert({ user_id: uid, body: body.trim(), source: "typed", state: "inbox", suggested_type: type })
+              .select("id"),
+          revalidateKeys: [`inbox_items:${uid}`],
+          errorMsg: "Couldn't capture",
+        });
+        ok = res.ok;
+      }
 
       setSaving(false);
-      if (insertError) {
-        setError(insertError.message);
-        return;
-      }
+      if (!ok) return;
 
-      await mutate(`inbox_items:${uid}`);
-
-      setSaved(true);
+      setSaved(message);
       setBody("");
+      setChosenType(null);
       if (keepOpen) {
         textareaRef.current?.focus();
-        setTimeout(() => setSaved(false), 1800);
+        setTimeout(() => setSaved(null), 1800);
       } else {
         setTimeout(() => {
-          setSaved(false);
+          setSaved(null);
           onClose();
         }, 500);
       }
     },
-    [body, onClose, saving, supabase, type, userId, mutate]
+    [body, onClose, saving, supabase, type, userId, parsed, dueChip]
   );
 
   return (
@@ -96,15 +115,42 @@ export function CaptureSheet({ open, onClose }: CaptureSheetProps) {
             value={body}
             onChange={(event) => setBody(event.target.value)}
             onKeyDown={(event) => {
-              if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+              // Enter saves and keeps the sheet open for the next item;
+              // Shift+Enter inserts a newline; Cmd/Ctrl+Enter saves and closes.
+              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                 event.preventDefault();
-                save();
+                save(!(event.metaKey || event.ctrlKey));
               }
             }}
             rows={5}
-            placeholder="What's on your mind?"
+            enterKeyHint="send"
+            placeholder="What's on your mind? Try: call mom tomorrow 5pm !high #home"
             className="w-full resize-none bg-transparent font-headline-md text-headline-md leading-relaxed tracking-tight text-on-surface placeholder:text-outline/60 focus:outline-none"
           />
+          {(dueChip || parsed.priority || parsed.project || parsed.unknownProject) && (
+            <div className="mt-xs flex flex-wrap gap-1.5" aria-label="Detected details">
+              {dueChip && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-primary/15 px-2 py-0.5 font-label-sm text-label-sm text-primary">
+                  <CalendarDays className="h-3.5 w-3.5" /> {dueChip}
+                </span>
+              )}
+              {parsed.priority && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-tertiary/15 px-2 py-0.5 font-label-sm text-label-sm text-tertiary">
+                  <Flag className="h-3.5 w-3.5" /> {parsed.priority}
+                </span>
+              )}
+              {parsed.project && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-secondary/15 px-2 py-0.5 font-label-sm text-label-sm text-secondary">
+                  <Folder className="h-3.5 w-3.5" /> {parsed.project.title}
+                </span>
+              )}
+              {parsed.unknownProject && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-surface-container-high px-2 py-0.5 font-label-sm text-label-sm text-on-surface-variant">
+                  No project “{parsed.unknownProject}”
+                </span>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="flex flex-col gap-xs">
@@ -120,7 +166,7 @@ export function CaptureSheet({ open, onClose }: CaptureSheetProps) {
                   type="button"
                   role="radio"
                   aria-checked={active}
-                  onClick={() => setType(intent.value)}
+                  onClick={() => setChosenType(intent.value)}
                   className={`flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-label-md font-label-md transition-all active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                     active
                       ? "bg-primary text-on-primary"
@@ -135,15 +181,9 @@ export function CaptureSheet({ open, onClose }: CaptureSheetProps) {
           </div>
         </div>
 
-        {error && (
-          <p role="alert" className="rounded-lg bg-error-container px-sm py-xs font-body-sm text-body-sm text-on-error-container">
-            {error}
-          </p>
-        )}
-
         {saved && (
           <p role="status" className="flex items-center gap-2 rounded-lg bg-secondary-container px-sm py-xs font-label-md text-label-md text-on-secondary-container">
-            <Check className="h-4 w-4" /> Captured to Inbox
+            <Check className="h-4 w-4" /> {saved}
           </p>
         )}
 
@@ -154,7 +194,7 @@ export function CaptureSheet({ open, onClose }: CaptureSheetProps) {
             disabled={!body.trim() || saving}
             className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary-container font-headline-sm text-headline-sm font-semibold text-on-primary-container shadow-md transition-all hover:bg-secondary active:scale-[0.99] disabled:opacity-50"
           >
-            {saving ? "Saving..." : "Save to Inbox"}
+            {saving ? "Saving..." : type === "task" ? "Add task" : "Save to Inbox"}
             {!saving && <ArrowRight className="h-5 w-5" />}
           </button>
           <button
