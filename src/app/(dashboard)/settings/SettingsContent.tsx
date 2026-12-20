@@ -2,7 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { User, Bell, Palette, LogOut, ChevronRight, Calendar, Loader2 } from "lucide-react";
+import { User, Bell, Palette, LogOut, ChevronRight, Calendar, Loader2, Download } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { toast } from "@/lib/toast";
 
@@ -161,6 +161,28 @@ export default function SettingsContent() {
               )}
             </div>
           </div>
+        </div>
+
+        {/* Data */}
+        <div className="surface-1 rounded-lg overflow-hidden">
+          <div className="px-md py-sm border-b border-outline-variant bg-surface-container-low">
+            <h3 className="font-headline-md text-headline-md text-foreground font-medium">
+              Your data
+            </h3>
+          </div>
+          <a
+            href="/api/export"
+            download
+            className="flex items-center gap-md px-md py-sm hover:bg-surface-container-high transition-colors"
+          >
+            <Download className="w-5 h-5 text-muted-foreground shrink-0" />
+            <div className="flex-1 min-w-0">
+              <p className="font-body-md text-body-md text-foreground">Export all data</p>
+              <p className="font-label-md text-label-md text-muted-foreground">
+                Download everything as a JSON file
+              </p>
+            </div>
+          </a>
         </div>
 
         {/* Danger Zone */}
