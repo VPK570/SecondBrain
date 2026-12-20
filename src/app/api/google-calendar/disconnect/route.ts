@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { getCalendarClient } from "@/lib/google-calendar";
+import { getCalendarClient, saveRefreshToken } from "@/lib/google-calendar";
 
 export async function POST() {
   const supabase = await createClient();
@@ -10,7 +10,7 @@ export async function POST() {
   }
 
   // Delete all synced events from Google Calendar
-  const calendar = await getCalendarClient(user.id);
+  const calendar = await getCalendarClient(user.id).catch(() => null);
   if (calendar) {
     const { data: tasks } = await supabase
       .from("tasks")
@@ -33,8 +33,12 @@ export async function POST() {
   }
 
   // Clear tokens and event IDs
+  try {
+    await saveRefreshToken(user.id, null);
+  } catch (e) {
+    return NextResponse.json({ error: (e as Error).message }, { status: 500 });
+  }
   await supabase.from("user_settings").update({
-    google_calendar_refresh_token: null,
     google_calendar_connected: false,
     updated_at: new Date().toISOString(),
   }).eq("user_id", user.id);

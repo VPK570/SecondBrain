@@ -14,15 +14,8 @@ const withPWA = withPWAInit({
         expiration: { maxEntries: 4, maxAgeSeconds: 365 * 24 * 60 * 60 },
       },
     },
-    {
-      urlPattern: /\/api\/.*/i,
-      handler: "NetworkFirst",
-      options: {
-        cacheName: "api-cache",
-        expiration: { maxEntries: 32, maxAgeSeconds: 24 * 60 * 60 },
-        networkTimeoutSeconds: 10,
-      },
-    },
+    // No runtime caching for /api/*: responses are per-user and must never
+    // be served stale or across sign-ins.
     {
       urlPattern: /\/_next\/static\/.*/i,
       handler: "CacheFirst",

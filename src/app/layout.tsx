@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, JetBrains_Mono, Space_Grotesk } from "next/font/google";
 import "./globals.css";
+import { SwCleanup } from "@/components/shared/SwCleanup";
 
 export const viewport: Viewport = {
   themeColor: "#121413",
@@ -51,6 +52,7 @@ export default function RootLayout({
     >
       <body className="min-h-screen bg-background font-sans text-foreground antialiased">
         {children}
+        <SwCleanup />
       </body>
     </html>
   );

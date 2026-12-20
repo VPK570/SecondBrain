@@ -4,6 +4,15 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { User, Bell, Palette, LogOut, ChevronRight, Calendar, Loader2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { toast } from "@/lib/toast";
+
+const CALENDAR_ERRORS: Record<string, string> = {
+  missing_code: "Google didn't return an authorization code.",
+  invalid_state: "Calendar connection expired or was tampered with. Try again.",
+  token_exchange_failed: "Couldn't exchange the Google authorization code.",
+  no_refresh_token: "Google didn't grant offline access. Remove the app at myaccount.google.com/permissions and retry.",
+  db_save_failed: "Couldn't save the calendar connection.",
+};
 
 const sections = [
   {
@@ -42,15 +51,25 @@ export default function SettingsContent() {
   useEffect(() => {
     if (searchParams.get("connected") === "true") {
       setCalendarConnected(true);
+      toast.success("Google Calendar connected");
+      router.replace("/settings");
+    }
+    const err = searchParams.get("error");
+    if (err) {
+      toast.error(CALENDAR_ERRORS[err] ?? `Calendar error: ${err}`);
       router.replace("/settings");
     }
   }, [searchParams, router]);
 
   async function handleDisconnect() {
     setDisconnecting(true);
-    await fetch("/api/google-calendar/disconnect", { method: "POST" });
-    setCalendarConnected(false);
+    const res = await fetch("/api/google-calendar/disconnect", { method: "POST" }).catch(() => null);
     setDisconnecting(false);
+    if (!res?.ok) {
+      toast.error("Couldn't disconnect Google Calendar. Try again.");
+      return;
+    }
+    setCalendarConnected(false);
   }
 
   async function handleSignOut() {

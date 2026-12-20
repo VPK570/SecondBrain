@@ -20,7 +20,12 @@ export async function POST(request: NextRequest) {
   const body: SyncPayload = await request.json();
   const { taskId, title, dueDate, status, eventId } = body;
 
-  const calendar = await getCalendarClient(user.id);
+  let calendar;
+  try {
+    calendar = await getCalendarClient(user.id);
+  } catch (e) {
+    return NextResponse.json({ error: (e as Error).message }, { status: 500 });
+  }
   if (!calendar) {
     return NextResponse.json({ error: "calendar_not_connected" }, { status: 400 });
   }
