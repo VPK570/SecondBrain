@@ -3,6 +3,8 @@
 import { createClient } from "@/lib/supabase/client";
 import { runMutation } from "@/lib/mutate";
 import type { Task } from "@/lib/queries";
+import { nextDueDate } from "@/lib/recurrence";
+import { toast } from "@/lib/toast";
 
 const supabase = createClient();
 
@@ -21,6 +23,8 @@ export type TaskPatch = Partial<
     | "checklist"
     | "estimated_minutes"
     | "is_unsure"
+    | "recurrence_rule"
+    | "recurrence_parent_id"
   >
 >;
 
@@ -75,7 +79,44 @@ export async function updateTask(userId: string, task: Task, rawPatch: TaskPatch
     errorMsg: "Couldn't update task",
   });
   if (res.ok && needsCalendarSync(task, patch)) syncCalendar({ ...task, ...patch } as Task);
+  if (res.ok && patch.status === "done" && task.status !== "done" && task.recurrence_rule) {
+    await spawnNextOccurrence(userId, { ...task, ...patch } as Task);
+  }
   return res.ok ? ({ ...task, ...patch } as Task) : null;
+}
+
+/**
+ * Completing a recurring task creates the next instance. Instances share a
+ * root (recurrence_parent_id); an existing open instance for the same date is
+ * reused so un-completing and re-completing doesn't create duplicates.
+ */
+export async function spawnNextOccurrence(userId: string, task: Task) {
+  if (!task.recurrence_rule) return null;
+  const due = nextDueDate(task.recurrence_rule, task.due_date);
+  if (!due) return null;
+  const rootId = task.recurrence_parent_id ?? task.id;
+
+  const { data: existing } = await supabase
+    .from("tasks")
+    .select("id, due_date")
+    .eq("recurrence_parent_id", rootId)
+    .neq("status", "done")
+    .neq("id", task.id);
+  if ((existing ?? []).some((t) => (t.due_date ?? "").slice(0, 10) === due.slice(0, 10))) return null;
+
+  const created = await createTask(userId, {
+    title: task.title,
+    priority: task.priority ?? undefined,
+    project_id: task.project_id,
+    content: task.content,
+    checklist: task.checklist?.map((item) => ({ ...item, done: false })) ?? null,
+    estimated_minutes: task.estimated_minutes,
+    recurrence_rule: task.recurrence_rule,
+    recurrence_parent_id: rootId,
+    due_date: due,
+  });
+  if (created) toast.info(`Next one scheduled for ${due.slice(0, 10)}`);
+  return created;
 }
 
 export async function deleteTask(userId: string, task: Task, listKey?: string) {
