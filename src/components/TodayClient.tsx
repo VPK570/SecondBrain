@@ -3,10 +3,11 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Check, Clock, Inbox, Sparkles } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
 import { useTasks, useInboxItems, type Task } from "@/lib/queries";
 import { useHabits, useHabitLogs, type Habit, type HabitLog } from "@/lib/habitQueries";
 import { TaskDetailSheet } from "@/components/shared/TaskDetailSheet";
+import { updateTask, deleteTask, type TaskPatch } from "@/lib/taskActions";
+import { toggleHabitForDay } from "@/lib/habitActions";
 
 interface TodayClientProps {
   userId: string;
@@ -34,10 +35,9 @@ export function TodayClient({
   initialHabits,
   initialLogs,
 }: TodayClientProps) {
-  const supabase = createClient();
-  const { tasks, mutate } = useTasks(userId, initialTasks);
-  const { habits, mutate: mutateHabits } = useHabits(userId, initialHabits);
-  const { logs, mutate: mutateLogs } = useHabitLogs(userId, initialLogs);
+  const { tasks } = useTasks(userId, initialTasks);
+  const { habits } = useHabits(userId, initialHabits);
+  const { logs } = useHabitLogs(userId, initialLogs);
   const { items } = useInboxItems(userId);
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
 
@@ -70,67 +70,23 @@ export function TodayClient({
   };
 
   async function toggleTask(task: Task) {
-    const newStatus = task.status === "done" ? "todo" : "done";
-    const { error } = await supabase
-      .from("tasks")
-      .update({
-        status: newStatus,
-        completed_at: newStatus === "done" ? new Date().toISOString() : null,
-      })
-      .eq("id", task.id);
-    if (!error) {
-      await mutate();
-      if (task.due_date) {
-        fetch("/api/google-calendar/sync", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            taskId: task.id,
-            title: task.title,
-            dueDate: task.due_date,
-            status: newStatus,
-            eventId: task.google_calendar_event_id,
-          }),
-        }).catch(() => {});
-      }
-    }
+    await updateTask(userId, task, { status: task.status === "done" ? "todo" : "done" });
   }
 
   async function toggleHabit(habit: Habit) {
     const log = todayLogs.find((entry) => entry.habit_id === habit.id);
-    if (log) {
-      await supabase.from("habit_logs").delete().eq("id", log.id);
-    } else {
-      await supabase.from("habit_logs").upsert(
-        {
-          habit_id: habit.id,
-          user_id: userId,
-          logged_date: today,
-          count: habit.target_count,
-        },
-        { onConflict: "habit_id,logged_date" }
-      );
-    }
-    await Promise.all([mutateLogs(), mutateHabits()]);
+    await toggleHabitForDay(userId, habit, today, log);
   }
 
-  async function updateTask(field: string, value: unknown) {
+  async function handleUpdate(field: string, value: unknown) {
     if (!selectedTask) return;
-    const { error } = await supabase
-      .from("tasks")
-      .update({ [field]: value })
-      .eq("id", selectedTask.id);
-    if (!error) {
-      setSelectedTask((prev) => (prev ? { ...prev, [field]: value } : null));
-      await mutate();
-    }
+    const updated = await updateTask(userId, selectedTask, { [field]: value } as TaskPatch);
+    if (updated) setSelectedTask(updated);
   }
 
-  async function deleteTask() {
+  async function handleDelete() {
     if (!selectedTask) return;
-    await supabase.from("tasks").delete().eq("id", selectedTask.id);
-    setSelectedTask(null);
-    await mutate();
+    if (await deleteTask(userId, selectedTask)) setSelectedTask(null);
   }
 
   return (
@@ -351,8 +307,8 @@ export function TodayClient({
               ? selectedTask.projects[0]?.title
               : selectedTask.projects?.title
           }
-          onUpdate={updateTask}
-          onDelete={deleteTask}
+          onUpdate={handleUpdate}
+          onDelete={handleDelete}
         />
       )}
     </div>

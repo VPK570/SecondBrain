@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { runMutation } from "@/lib/mutate";
 import type { Topic } from "@/lib/queries";
 
 interface SessionLogProps {
@@ -39,32 +40,43 @@ export function SessionLog({
     if (duration <= 0) return;
     setSaving(true);
 
-    const { data: session } = await supabase
-      .from("study_sessions")
-      .insert({
-        user_id: userId,
-        subject_id: subjectId,
-        duration_minutes: duration,
-        notes: notes || null,
-        date: new Date().toISOString().split("T")[0],
-      })
-      .select("id")
-      .single();
+    const res = await runMutation<unknown, { id: string }>({
+      request: () =>
+        supabase
+          .from("study_sessions")
+          .insert({
+            user_id: userId,
+            subject_id: subjectId,
+            duration_minutes: duration,
+            notes: notes || null,
+            date: new Date().toISOString().split("T")[0],
+          })
+          .select("id")
+          .single(),
+      errorMsg: "Couldn't log session",
+    });
+    if (!res.ok) {
+      setSaving(false);
+      return;
+    }
+    const session = res.data;
 
     if (session && selectedTopics.length > 0) {
-      await supabase.from("session_topics").insert(
-        selectedTopics.map((topic_id) => ({
-          session_id: session.id,
-          topic_id,
-        }))
-      );
+      await runMutation({
+        request: () =>
+          supabase
+            .from("session_topics")
+            .insert(selectedTopics.map((topic_id) => ({ session_id: session.id, topic_id })))
+            .select("session_id"),
+        errorMsg: "Session saved, but topics weren't linked",
+      });
 
       // Update last_studied_at for each selected topic
       const now = new Date().toISOString();
-      await supabase
-        .from("topics")
-        .update({ last_studied_at: now })
-        .in("id", selectedTopics);
+      await runMutation({
+        request: () => supabase.from("topics").update({ last_studied_at: now }).in("id", selectedTopics).select("id"),
+        errorMsg: "Couldn't update topic study dates",
+      });
     }
 
     setSaving(false);

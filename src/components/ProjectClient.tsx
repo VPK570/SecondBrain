@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { Plus, MoreHorizontal, Calendar, ArrowRight, X, Pencil, Trash2 } from "lucide-react";
 import { DragDropContext, Droppable, Draggable, type DropResult } from "@hello-pangea/dnd";
 import { createClient } from "@/lib/supabase/client";
+import { runMutation } from "@/lib/mutate";
+import { createTask, updateTask, deleteTask, type TaskPatch } from "@/lib/taskActions";
 import { formatDue } from "@/lib/formatDue";
 import { isOverdue } from "@/lib/isOverdue";
 import { getPriorityColor } from "@/lib/priorityColors";
@@ -31,7 +33,8 @@ const statusLabels: Record<string, string> = {
 export function ProjectClient({ project, userId, initialTasks }: ProjectClientProps) {
   const [view, setView] = useState<ViewMode>("kanban");
   const [tab, setTab] = useState<"tasks" | "notes">("tasks");
-  const { tasks, mutate } = useProjectTasks(userId, project.id, initialTasks);
+  const { tasks } = useProjectTasks(userId, project.id, initialTasks);
+  const listKey = `projectTasks:${userId}:${project.id}`;
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
   const supabase = createClient();
   const router = useRouter();
@@ -60,8 +63,9 @@ export function ProjectClient({ project, userId, initialTasks }: ProjectClientPr
     if (!result.destination) return;
     const { draggableId, destination } = result;
     const newStatus = destination.droppableId;
-    await supabase.from("tasks").update({ status: newStatus }).eq("id", draggableId);
-    await mutate();
+    const task = tasks.find((t) => t.id === draggableId);
+    if (!task || task.status === newStatus) return;
+    await updateTask(userId, task, { status: newStatus }, listKey);
   }
 
   function openAddDialog(status: string) {
@@ -74,30 +78,41 @@ export function ProjectClient({ project, userId, initialTasks }: ProjectClientPr
   async function submitAddTask() {
     if (!addTitle.trim()) return;
     setAdding(true);
-    const { error } = await supabase
-      .from("tasks")
-      .insert({ title: addTitle.trim(), status: addStatus, project_id: project.id, user_id: userId, due_date: addDue || null });
+    const created = await createTask(userId, {
+      title: addTitle.trim(),
+      status: addStatus,
+      project_id: project.id,
+      due_date: addDue || null,
+    });
     setAdding(false);
-    if (!error) {
-      await mutate();
-      setAddOpen(false);
-    }
+    if (created) setAddOpen(false);
   }
 
   async function saveProjectEdit() {
     if (!editTitle.trim()) return;
     setSaving(true);
-    await supabase.from("projects").update({ title: editTitle.trim(), status: editStatus }).eq("id", project.id);
+    const res = await runMutation({
+      request: () =>
+        supabase.from("projects").update({ title: editTitle.trim(), status: editStatus }).eq("id", project.id).select("id"),
+      revalidateKeys: [`projects:${userId}`],
+      errorMsg: "Couldn't save project",
+    });
     setSaving(false);
+    if (!res.ok) return;
     setEditOpen(false);
     router.refresh();
   }
 
   async function confirmDeleteProject() {
     setDeleting(true);
-    await supabase.from("projects").delete().eq("id", project.id);
+    const res = await runMutation({
+      request: () => supabase.from("projects").delete().eq("id", project.id).select("id"),
+      revalidateKeys: [`projects:${userId}`, `tasks:${userId}`],
+      successMsg: "Project deleted",
+      errorMsg: "Couldn't delete project",
+    });
     setDeleting(false);
-    router.push("/projects");
+    if (res.ok) router.push("/projects");
   }
 
   return (
@@ -307,14 +322,11 @@ export function ProjectClient({ project, userId, initialTasks }: ProjectClientPr
               task={selectedTask}
               projectName={project.title}
               onUpdate={async (field, value) => {
-                await supabase.from("tasks").update({ [field]: value }).eq("id", selectedTask.id);
-                setSelectedTask((prev) => (prev ? { ...prev, [field]: value } : null));
-                await mutate();
+                const updated = await updateTask(userId, selectedTask, { [field]: value } as TaskPatch, listKey);
+                if (updated) setSelectedTask(updated);
               }}
               onDelete={async () => {
-                await supabase.from("tasks").delete().eq("id", selectedTask.id);
-                setSelectedTask(null);
-                await mutate();
+                if (await deleteTask(userId, selectedTask, listKey)) setSelectedTask(null);
               }}
             />
           )}

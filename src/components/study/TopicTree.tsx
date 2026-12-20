@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Plus, ChevronDown, ChevronRight, Pencil, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { runMutation } from "@/lib/mutate";
 import type { Topic } from "@/lib/queries";
 import { SessionLog } from "./SessionLog";
 
@@ -64,23 +65,31 @@ export function TopicTree({
     e.preventDefault();
     if (!newName.trim()) return;
     setCreating(true);
-    await supabase.from("topics").insert({
+    const res = await runMutation({
+      request: () => supabase.from("topics").insert({
       subject_id: subjectId,
       user_id: userId,
       parent_id: parentId,
       name: newName.trim(),
+    }).select(),
+      errorMsg: "Couldn't save topic",
     });
     setCreating(false);
+    if (!res.ok) return;
     setNewName("");
     setShowAdd(false);
     mutateTopics();
   }
 
   async function updateConfidence(id: string, confidence: string) {
-    await supabase
+    const res = await runMutation({
+      request: () => supabase
       .from("topics")
       .update({ confidence, last_studied_at: new Date().toISOString() })
-      .eq("id", id);
+      .eq("id", id).select(),
+      errorMsg: "Couldn't save topic",
+    });
+    if (!res.ok) return;
     mutateTopics();
   }
 
@@ -91,7 +100,11 @@ export function TopicTree({
 
   async function saveEdit(id: string) {
     if (!editName.trim()) return;
-    await supabase.from("topics").update({ name: editName.trim() }).eq("id", id);
+    const res = await runMutation({
+      request: () => supabase.from("topics").update({ name: editName.trim() }).eq("id", id).select(),
+      errorMsg: "Couldn't save topic",
+    });
+    if (!res.ok) return;
     setEditingId(null);
     mutateTopics();
   }
@@ -99,8 +112,12 @@ export function TopicTree({
   async function confirmDeleteTopic() {
     if (!deleteConfirm) return;
     setDeleting(true);
-    await supabase.from("topics").delete().eq("id", deleteConfirm.id);
+    const res = await runMutation({
+      request: () => supabase.from("topics").delete().eq("id", deleteConfirm.id).select(),
+      errorMsg: "Couldn't delete topic",
+    });
     setDeleting(false);
+    if (!res.ok) return;
     setDeleteConfirm(null);
     mutateTopics();
   }

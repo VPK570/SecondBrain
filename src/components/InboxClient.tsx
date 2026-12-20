@@ -15,6 +15,8 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import { useInboxItems, type InboxItem } from "@/lib/queries";
 import { timeAgo } from "@/lib/timeAgo";
+import { runMutation } from "@/lib/mutate";
+import { createTask } from "@/lib/taskActions";
 
 interface InboxClientProps {
   userId: string;
@@ -37,10 +39,9 @@ function typeMeta(type: InboxItem["suggested_type"]) {
 
 export function InboxClient({ userId, initialItems }: InboxClientProps) {
   const supabase = createClient();
-  const { items, mutate } = useInboxItems(userId, initialItems);
+  const { items } = useInboxItems(userId, initialItems);
   const [filter, setFilter] = useState<Filter>("all");
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
 
   const inboxItems = useMemo(
     () => items.filter((item) => item.state === "inbox"),
@@ -62,60 +63,46 @@ export function InboxClient({ userId, initialItems }: InboxClientProps) {
   const processed = total - inboxItems.length;
   const progress = total === 0 ? 100 : Math.round((processed / total) * 100);
 
+  const inboxKey = `inbox_items:${userId}`;
+
+  function markProcessed(list: InboxItem[] | undefined, id: string, patch: Partial<InboxItem>) {
+    return (list ?? []).map((i) => (i.id === id ? { ...i, ...patch } : i));
+  }
+
   async function convertToTask(item: InboxItem) {
     setBusyId(item.id);
-    setError(null);
-    const { data: task, error: taskError } = await supabase
-      .from("tasks")
-      .insert({
-        user_id: userId,
-        title: item.body.slice(0, 200),
-        status: "todo",
-      })
-      .select("id")
-      .single();
-
-    if (taskError || !task) {
-      setBusyId(null);
-      setError(taskError?.message ?? "Could not create the task.");
-      return;
-    }
-
-    const { error: updateError } = await supabase
-      .from("inbox_items")
-      .update({
-        state: "converted",
+    const task = await createTask(userId, { title: item.body.slice(0, 200) }, { successMsg: "Task created" });
+    if (task) {
+      const patch = {
+        state: "converted" as const,
         converted_task_id: task.id,
-        suggested_type: "task",
+        suggested_type: "task" as const,
         processed_at: new Date().toISOString(),
-      })
-      .eq("id", item.id);
-
-    setBusyId(null);
-    if (updateError) {
-      setError(updateError.message);
-      return;
+      };
+      await runMutation<InboxItem[]>({
+        key: inboxKey,
+        optimistic: (list) => markProcessed(list, item.id, patch),
+        request: () => supabase.from("inbox_items").update(patch).eq("id", item.id).select("id"),
+        errorMsg: "Task created, but the inbox item wasn't cleared",
+      });
     }
-    await mutate();
+    setBusyId(null);
   }
 
   async function archive(item: InboxItem, state: "converted" | "dismissed") {
     setBusyId(item.id);
-    setError(null);
-    const { error: updateError } = await supabase
-      .from("inbox_items")
-      .update({
-        state,
-        processed_at: new Date().toISOString(),
-        ...(state === "converted" ? { suggested_type: "note" } : {}),
-      })
-      .eq("id", item.id);
+    const patch = {
+      state,
+      processed_at: new Date().toISOString(),
+      ...(state === "converted" ? { suggested_type: "note" as const } : {}),
+    };
+    await runMutation<InboxItem[]>({
+      key: inboxKey,
+      optimistic: (list) => markProcessed(list, item.id, patch),
+      request: () => supabase.from("inbox_items").update(patch).eq("id", item.id).select("id"),
+      errorMsg: "Couldn't update inbox item",
+    });
     setBusyId(null);
-    if (updateError) {
-      setError(updateError.message);
-      return;
-    }
-    await mutate();
   }
 
   return (
@@ -161,12 +148,6 @@ export function InboxClient({ userId, initialItems }: InboxClientProps) {
           );
         })}
       </div>
-
-      {error && (
-        <p role="alert" className="rounded-lg bg-error-container px-sm py-xs font-body-sm text-body-sm text-on-error-container">
-          {error}
-        </p>
-      )}
 
       {visibleItems.length === 0 ? (
         <div className="flex flex-col items-center gap-sm rounded-xl border border-outline-variant/60 bg-surface-container-low px-md py-xl text-center">

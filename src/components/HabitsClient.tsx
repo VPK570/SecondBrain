@@ -3,6 +3,8 @@
 import { useState, useMemo, useCallback } from "react";
 import { Plus, X, Repeat, ChevronLeft, ChevronRight, Trash2, Pencil } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { runMutation } from "@/lib/mutate";
+import { setHabitCount, toggleHabitForDay } from "@/lib/habitActions";
 import { useHabits, useHabitLogs, type Habit, type HabitLog } from "@/lib/habitQueries";
 
 interface HabitsClientProps {
@@ -268,8 +270,8 @@ function HabitDialog({
 }
 
 export function HabitsClient({ userId, initialHabits, initialLogs }: HabitsClientProps) {
-  const { habits, mutate: mutateHabits } = useHabits(userId, initialHabits);
-  const { logs, mutate: mutateLogs } = useHabitLogs(userId, initialLogs);
+  const { habits } = useHabits(userId, initialHabits);
+  const { logs } = useHabitLogs(userId, initialLogs);
   const supabase = createClient();
 
   const [addOpen, setAddOpen] = useState(false);
@@ -312,25 +314,8 @@ export function HabitsClient({ userId, initialHabits, initialLogs }: HabitsClien
 
   const toggleHabit = useCallback(async (habit: Habit) => {
     const existingLog = todayLogs.find((l) => l.habit_id === habit.id);
-    if (existingLog) {
-      if (existingLog.count >= habit.target_count) {
-        await supabase.from("habit_logs").delete().eq("id", existingLog.id);
-      } else {
-        await supabase.from("habit_logs").upsert(
-          { habit_id: habit.id, user_id: userId, logged_date: todayStr, count: habit.target_count },
-          { onConflict: "habit_id,logged_date" }
-        );
-      }
-    } else {
-      await supabase.from("habit_logs").insert({
-        habit_id: habit.id,
-        user_id: userId,
-        logged_date: todayStr,
-        count: habit.target_count,
-      });
-    }
-    await mutateLogs();
-  }, [todayLogs, userId, todayStr, supabase, mutateLogs]);
+    await toggleHabitForDay(userId, habit, todayStr, existingLog);
+  }, [todayLogs, userId, todayStr]);
 
   const adjustCount = useCallback(async (habitId: string, delta: number) => {
     const existingLog = todayLogs.find((l) => l.habit_id === habitId);
@@ -338,34 +323,34 @@ export function HabitsClient({ userId, initialHabits, initialLogs }: HabitsClien
     if (!habit) return;
 
     const newCount = Math.max(0, Math.min(habit.target_count, (existingLog?.count ?? 0) + delta));
-    if (newCount === 0 && existingLog) {
-      await supabase.from("habit_logs").delete().eq("id", existingLog.id);
-    } else {
-      await supabase.from("habit_logs").upsert(
-        { habit_id: habitId, user_id: userId, logged_date: todayStr, count: newCount },
-        { onConflict: "habit_id,logged_date" }
-      );
-    }
-    await mutateLogs();
-  }, [todayLogs, habits, userId, todayStr, supabase, mutateLogs]);
+    await setHabitCount(userId, habit, todayStr, newCount, existingLog);
+  }, [todayLogs, habits, userId, todayStr]);
 
   async function createHabit() {
     if (!addName.trim()) return;
     setAdding(true);
-    await supabase.from("habits").insert({
-      name: addName.trim(),
-      icon: addIcon,
-      frequency: addFrequency,
-      target_count: addTargetCount,
-      user_id: userId,
+    const res = await runMutation({
+      request: () =>
+        supabase
+          .from("habits")
+          .insert({
+            name: addName.trim(),
+            icon: addIcon,
+            frequency: addFrequency,
+            target_count: addTargetCount,
+            user_id: userId,
+          })
+          .select("id"),
+      revalidateKeys: [`habits:${userId}`],
+      errorMsg: "Couldn't create habit",
     });
     setAdding(false);
+    if (!res.ok) return;
     setAddName("");
     setAddIcon("✓");
     setAddFrequency("daily");
     setAddTargetCount(1);
     setAddOpen(false);
-    await mutateHabits();
   }
 
   function openEdit(habit: Habit) {
@@ -379,24 +364,31 @@ export function HabitsClient({ userId, initialHabits, initialLogs }: HabitsClien
   async function saveEdit() {
     if (!editHabit || !editName.trim()) return;
     setEditing(true);
-    await supabase.from("habits").update({
-      name: editName.trim(),
-      icon: editIcon,
-      frequency: editFrequency,
-      target_count: editTargetCount,
-    }).eq("id", editHabit.id);
+    const target = editHabit;
+    const patch = { name: editName.trim(), icon: editIcon, frequency: editFrequency, target_count: editTargetCount };
+    const res = await runMutation<Habit[]>({
+      key: `habits:${userId}`,
+      optimistic: (list) => (list ?? []).map((h) => (h.id === target.id ? { ...h, ...patch } : h)),
+      request: () => supabase.from("habits").update(patch).eq("id", target.id).select("id"),
+      errorMsg: "Couldn't save habit",
+    });
     setEditing(false);
-    setEditHabit(null);
-    await mutateHabits();
+    if (res.ok) setEditHabit(null);
   }
 
   async function confirmDelete() {
     if (!deleteConfirm) return;
     setDeleting(true);
-    await supabase.from("habits").delete().eq("id", deleteConfirm.id);
+    const target = deleteConfirm;
+    const res = await runMutation<Habit[]>({
+      key: `habits:${userId}`,
+      optimistic: (list) => (list ?? []).filter((h) => h.id !== target.id),
+      request: () => supabase.from("habits").delete().eq("id", target.id).select("id"),
+      revalidateKeys: [`habitLogs:${userId}`],
+      errorMsg: "Couldn't delete habit",
+    });
     setDeleting(false);
-    setDeleteConfirm(null);
-    await mutateHabits();
+    if (res.ok) setDeleteConfirm(null);
   }
 
   const monthLabel = selectedMonth.toLocaleDateString("en-US", { month: "long", year: "numeric" });

@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { AlertTriangle, Check, X, Folder, ChevronDown } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { useTasks, useProjects } from "@/lib/queries";
+import { runMutation, type DbResult } from "@/lib/mutate";
+import { useProjects } from "@/lib/queries";
 
 interface UnsureItem {
   id: string;
@@ -18,35 +19,43 @@ interface ReviewClientProps {
 }
 
 export function ReviewClient({ userId, items }: ReviewClientProps) {
-  const { mutate } = useTasks(userId);
   const { projects } = useProjects(userId);
   const [itemList, setItemList] = useState<UnsureItem[]>(items);
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
   const supabase = createClient();
 
-  async function handleAccept(id: string) {
+  // Remove optimistically; put the item back if the write fails.
+  async function resolve(id: string, request: () => PromiseLike<DbResult>, errorMsg: string) {
+    const previous = itemList;
     setItemList((prev) => prev.filter((item) => item.id !== id));
-    await supabase
-      .from("tasks")
-      .update({ is_unsure: false, status: "todo" })
-      .eq("id", id);
-    await mutate();
+    const res = await runMutation({ request, revalidateKeys: [`tasks:${userId}`], errorMsg });
+    if (!res.ok) setItemList(previous);
   }
 
-  async function handleMoveToProject(id: string, projectId: string) {
-    setItemList((prev) => prev.filter((item) => item.id !== id));
+  function handleAccept(id: string) {
+    return resolve(
+      id,
+      () => supabase.from("tasks").update({ is_unsure: false, status: "todo" }).eq("id", id).select("id"),
+      "Couldn't accept item"
+    );
+  }
+
+  function handleMoveToProject(id: string, projectId: string) {
     setOpenDropdown(null);
-    await supabase
-      .from("tasks")
-      .update({ project_id: projectId, is_unsure: false, status: "todo" })
-      .eq("id", id);
-    await mutate();
+    return resolve(
+      id,
+      () =>
+        supabase
+          .from("tasks")
+          .update({ project_id: projectId, is_unsure: false, status: "todo" })
+          .eq("id", id)
+          .select("id"),
+      "Couldn't move item"
+    );
   }
 
-  async function handleDiscard(id: string) {
-    setItemList((prev) => prev.filter((item) => item.id !== id));
-    await supabase.from("tasks").delete().eq("id", id);
-    await mutate();
+  function handleDiscard(id: string) {
+    return resolve(id, () => supabase.from("tasks").delete().eq("id", id).select("id"), "Couldn't discard item");
   }
 
   return (

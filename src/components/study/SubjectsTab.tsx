@@ -4,6 +4,7 @@ import { useState, useMemo } from "react";
 import { Plus, ChevronDown, ChevronRight, Clock, Pencil, Trash2, X } from "lucide-react";
 import type { Subject, Topic, StudySession } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/client";
+import { runMutation } from "@/lib/mutate";
 import { TopicTree } from "./TopicTree";
 import { SessionHistory } from "./SessionHistory";
 
@@ -66,13 +67,17 @@ export function SubjectsTab({
     e.preventDefault();
     if (!newName.trim()) return;
     setCreating(true);
-    await supabase.from("subjects").insert({
+    const res = await runMutation({
+      request: () => supabase.from("subjects").insert({
       name: newName.trim(),
       exam_date: newExamDate || null,
       color: newColor,
       user_id: userId,
+    }).select(),
+      errorMsg: "Couldn't save subject",
     });
     setCreating(false);
+    if (!res.ok) return;
     setNewName("");
     setNewExamDate("");
     setNewColor("#6750A4");
@@ -90,12 +95,16 @@ export function SubjectsTab({
   async function saveEdit() {
     if (!editName.trim() || !editSubject) return;
     setSaving(true);
-    await supabase.from("subjects").update({
+    const res = await runMutation({
+      request: () => supabase.from("subjects").update({
       name: editName.trim(),
       exam_date: editExamDate || null,
       color: editColor,
-    }).eq("id", editSubject.id);
+    }).eq("id", editSubject.id).select(),
+      errorMsg: "Couldn't save subject",
+    });
     setSaving(false);
+    if (!res.ok) return;
     setEditSubject(null);
     mutateSubjects();
   }
@@ -103,8 +112,12 @@ export function SubjectsTab({
   async function confirmDelete() {
     if (!deleteConfirm) return;
     setDeleting(true);
-    await supabase.from("subjects").delete().eq("id", deleteConfirm.id);
+    const res = await runMutation({
+      request: () => supabase.from("subjects").delete().eq("id", deleteConfirm.id).select(),
+      errorMsg: "Couldn't delete subject",
+    });
     setDeleting(false);
+    if (!res.ok) return;
     setDeleteConfirm(null);
     mutateSubjects();
   }
