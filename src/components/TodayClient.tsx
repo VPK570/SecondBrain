@@ -8,6 +8,7 @@ import { useHabits, useHabitLogs, type Habit, type HabitLog } from "@/lib/habitQ
 import { TaskDetailSheet } from "@/components/shared/TaskDetailSheet";
 import { updateTask, deleteTask, type TaskPatch } from "@/lib/taskActions";
 import { toggleHabitForDay } from "@/lib/habitActions";
+import { ScheduleStrip } from "@/components/today/ScheduleStrip";
 
 interface TodayClientProps {
   userId: string;
@@ -112,6 +113,8 @@ export function TodayClient({
           <span className="absolute bottom-0 right-0 h-3 w-3 rounded-full bg-primary ring-2 ring-surface" />
         </Link>
       </section>
+
+      <ScheduleStrip day={today} tasks={tasks} onOpenTask={setSelectedTask} />
 
       <section className="flex flex-col gap-sm">
         <div className="flex items-baseline justify-between px-1">

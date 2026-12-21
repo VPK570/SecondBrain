@@ -61,7 +61,11 @@ export function syncCalendar(task: Task) {
       status: task.status,
       eventId: task.google_calendar_event_id,
     }),
-  }).catch(() => {});
+  })
+    .then((res) => {
+      if (res.status === 409) toast.error("Google Calendar access was removed. Reconnect it in Settings.");
+    })
+    .catch(() => {});
 }
 
 function patchList(list: Task[] | undefined, id: string, patch: TaskPatch) {

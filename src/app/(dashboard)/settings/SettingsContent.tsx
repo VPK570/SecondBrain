@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { User, Bell, Palette, LogOut, ChevronRight, Calendar, Loader2, Download } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { toast } from "@/lib/toast";
+import { CalendarPicker } from "./CalendarPicker";
 
 const CALENDAR_ERRORS: Record<string, string> = {
   missing_code: "Google didn't return an authorization code.",
@@ -133,7 +134,7 @@ export default function SettingsContent() {
                   Google Calendar
                 </p>
                 <p className="font-label-md text-label-md text-muted-foreground">
-                  Sync tasks with due dates to your Google Calendar
+                  Sync tasks to Google Calendar and show your events on Today
                 </p>
               </div>
               {calendarLoading ? (
@@ -160,6 +161,7 @@ export default function SettingsContent() {
                 </a>
               )}
             </div>
+            {calendarConnected && !calendarLoading && <CalendarPicker />}
           </div>
         </div>
 

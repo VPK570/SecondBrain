@@ -3,7 +3,12 @@ import { randomBytes } from "crypto";
 import { getOAuth2Client, OAUTH_STATE_COOKIE } from "@/lib/google-calendar";
 import { createClient } from "@/lib/supabase/server";
 
-const SCOPES = ["https://www.googleapis.com/auth/calendar.events"];
+// calendar.events: read/write events on every calendar (task sync + Schedule).
+// calendar.calendarlist.readonly: names of calendars, for the Settings picker.
+const SCOPES = [
+  "https://www.googleapis.com/auth/calendar.events",
+  "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
+];
 
 export async function GET(request: Request) {
   const supabase = await createClient();
@@ -20,6 +25,7 @@ export async function GET(request: Request) {
     access_type: "offline",
     scope: SCOPES,
     prompt: "consent",
+    include_granted_scopes: true,
     state,
   });
 
