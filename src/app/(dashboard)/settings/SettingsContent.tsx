@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/client";
 import { toast } from "@/lib/toast";
 import { CalendarPicker } from "./CalendarPicker";
 import { NotificationSettings } from "./NotificationSettings";
+import { clearUserCaches } from "@/components/shared/SwCleanup";
 
 const CALENDAR_ERRORS: Record<string, string> = {
   missing_code: "Google didn't return an authorization code.",
@@ -75,6 +76,7 @@ export default function SettingsContent() {
 
   async function handleSignOut() {
     await supabase.auth.signOut();
+    await clearUserCaches();
     router.push("/login");
   }
 

@@ -16,7 +16,7 @@ Stack: Next.js 14 App Router, Supabase (Postgres + RLS + Auth), SWR, Tailwind, P
 - Wave 1 (parallel, no deps): T1, T2, T3, T4
 - Wave 2 (after T1): T5, T6, T7, T8
 - Wave 3 (after T5 + T6): T9, T10, T11
-- Wave 4 (after wave 3, optional): T12, T13, T14
+- Wave 4: T12 calendar, T13 daily brief, T14 push, T15 offline capture
 - Apply each PR's migration in Supabase SQL Editor BEFORE merging (Vercel deploys on merge).
 
 ---
@@ -98,14 +98,37 @@ Stack: Next.js 14 App Router, Supabase (Postgres + RLS + Auth), SWR, Tailwind, P
 
 ## Wave 4 — Optional, after 2+ weeks of real use
 
-### T12 · Daily brief
-- `/today` header card: AI summary of overdue, due today, habits left, upcoming calendar events. Cache once per day per user.
+### T12 · Two-way Google Calendar
+- Today, tasks are only pushed to Google. Add reading: `src/lib/calendarEvents.ts` lists today's and the next 7 days' events (the existing `calendar.events` scope already allows this, so no re-consent).
+- New `GET /api/google-calendar/events?from&to` route, server-only, cached 5 minutes per user; it returns `[]` when not connected.
+- Today page gets a "Schedule" strip that merges events and timed tasks in time order; events are read-only and tap through to Google.
+- Skip the app's own synced task events (match `google_calendar_event_id`) so nothing shows twice.
+- Settings: a calendar picker (primary plus others) stored in `user_settings.calendar_ids` (migration 013).
+- Handle a revoked token: on `invalid_grant`, clear the secret, set connected=false and show a toast.
+- Tests: event/task merge and de-duplication, and all-day event handling across timezones.
 
-### T13 · Push notifications
-- Web Push (VAPID keys, `push_subscriptions` table, Vercel Cron route) for due tasks and habit reminders. iOS requires the PWA to be installed (16.4+).
+### T13 · Daily brief
+- `src/lib/brief/collect.ts` gathers overdue tasks, tasks due today, habits left, today's events and inbox count (pure function plus tests).
+- `POST /api/brief` sends this to Gemini for 3–5 short lines plus a "top 3" list; reuse the AI quota RPC.
+- Migration 014: a `daily_briefs` table (user_id, date, content, created_at, unique on user and date) so it generates at most once per day; a "Regenerate" button counts against the quota.
+- A card at the top of `/today` that can be collapsed, with a plain non-AI fallback if Gemini fails.
 
-### T14 · Offline capture queue
-- Save captures to IndexedDB when offline, flush on `online` event; show a "pending sync" badge.
+### T14 · Push notifications
+- Create VAPID keys and add `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` env vars; use the `web-push` package on the server.
+- Migration 015: `push_subscriptions` (endpoint, keys, user_id, RLS) and settings fields for brief time, reminder lead time, quiet hours and timezone.
+- Service worker: add `push` and `notificationclick` handlers through next-pwa `customWorkerSrc`; tapping opens the task or `/today`.
+- `POST /api/push/subscribe` and `/unsubscribe`, plus a Settings toggle with a "Send test" button.
+- Scheduler: Vercel Hobby cron only runs once a day, so use Supabase `pg_cron` + `pg_net` to call `POST /api/push/tick` every 5 minutes, protected by a `CRON_SECRET` header.
+- `tick` sends task reminders (due_at minus lead time, recorded in a `notified_at` column so nothing is sent twice), habit nudges, and the morning brief at the user's chosen time.
+- Delete subscriptions when the push service returns 404 or 410. On iPhone, push only works after "Add to Home Screen", so show that hint.
+
+### T15 · Offline capture
+- `src/lib/offlineQueue.ts` stores captures in IndexedDB through the `idb-keyval` package (text, quick-add result, voice blob, created_at, client id).
+- CaptureSheet: when offline or a save fails on the network, add to the queue, show "Saved offline", and display a pending badge on the capture button.
+- Flush on the `online` event and when the app opens, oldest first; use the client id as an idempotency key (unique column, migration 016) so retries never create duplicates.
+- Queued voice clips go to `/api/ai/parse` once back online; if parsing fails they fall back to an inbox item.
+- Cache the app shell and `/today` page HTML so the app opens offline; data stays network-first.
+- Tests: queue order, retry and backoff, and duplicate-safe flushing with mocked Supabase.
 
 ## Native app decision point
 - Only if after Wave 3 you miss lock-screen/widget/Siri capture or iOS share sheet: wrap the deployed site with Capacitor (separate task, separate repo folder `mobile/`). No rewrite.

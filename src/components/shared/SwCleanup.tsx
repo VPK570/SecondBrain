@@ -11,3 +11,9 @@ export function SwCleanup() {
   }, []);
   return null;
 }
+
+/** Caches that can hold one user's pages; dropped on sign-out. */
+export async function clearUserCaches() {
+  if (typeof caches === "undefined") return;
+  await Promise.all(["pages", "start-url", "api-cache"].map((name) => caches.delete(name).catch(() => false)));
+}

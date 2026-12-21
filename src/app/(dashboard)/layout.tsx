@@ -8,6 +8,7 @@ import { MobileNav } from "@/components/layout/MobileNav";
 import { TopBar } from "@/components/layout/TopBar";
 import { CommandPalette } from "@/components/shared/CommandPalette";
 import { Toaster } from "@/components/shared/Toast";
+import { OfflineSync } from "@/components/shared/OfflineSync";
 
 export default function DashboardLayout({ children }: { children: ReactNode }) {
   const [cmdOpen, setCmdOpen] = useState(false);
@@ -43,6 +44,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
         <MobileNav />
         <CommandPalette open={cmdOpen} onOpen={() => setCmdOpen(true)} onClose={() => setCmdOpen(false)} />
         <Toaster />
+        <OfflineSync />
       </div>
     </SWRConfig>
   );

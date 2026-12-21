@@ -32,6 +32,7 @@ vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({
     auth: {
       getUser: async () => ({ data: { user: { id: "user-1" } } }),
+      getSession: async () => ({ data: { session: { user: { id: "user-1" } } } }),
     },
   }),
 }));

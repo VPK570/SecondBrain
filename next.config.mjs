@@ -18,6 +18,22 @@ const withPWA = withPWAInit({
     },
     // No runtime caching for /api/*: responses are per-user and must never
     // be served stale or across sign-ins.
+    // Pages: network first, cached copy only when offline, so the app still
+    // opens without a connection. Cleared on sign-out (see clearUserCaches).
+    {
+      urlPattern: ({ request, url }) =>
+        request.mode === "navigate" &&
+        url.origin === self.location.origin &&
+        !url.pathname.startsWith("/api/") &&
+        !url.pathname.startsWith("/auth") &&
+        url.pathname !== "/login",
+      handler: "NetworkFirst",
+      options: {
+        cacheName: "pages",
+        networkTimeoutSeconds: 4,
+        expiration: { maxEntries: 24, maxAgeSeconds: 7 * 24 * 60 * 60 },
+      },
+    },
     {
       urlPattern: /\/_next\/static\/.*/i,
       handler: "CacheFirst",

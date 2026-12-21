@@ -11,13 +11,15 @@ type Phase = "idle" | "requesting" | "recording" | "processing";
 interface VoiceRecorderProps {
   onResult: (result: AiParseResponse) => void | Promise<void>;
   onError: (message: string) => void;
+  /** Called with the clip when the device is offline; return true if it was kept for later. */
+  onOffline?: (audio: Blob, mimeType: string) => Promise<boolean>;
 }
 
 /**
  * Records with MediaRecorder (works in installed PWAs on iOS and Android,
  * unlike the Web Speech API) and sends the audio to /api/ai/parse.
  */
-export function VoiceRecorder({ onResult, onError }: VoiceRecorderProps) {
+export function VoiceRecorder({ onResult, onError, onOffline }: VoiceRecorderProps) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [seconds, setSeconds] = useState(0);
   const [level, setLevel] = useState(0);
@@ -101,11 +103,15 @@ export function VoiceRecorder({ onResult, onError }: VoiceRecorderProps) {
       }
       setPhase("processing");
       try {
+        if (onOffline && navigator.onLine === false && (await onOffline(blob, type))) return;
         const audio = await blobToBase64(blob);
         const result = await requestAiParse({ audio, mimeType: type });
         await onResult(result);
       } catch (e) {
-        onError(e instanceof Error ? e.message : "Couldn't process the recording.");
+        const message = e instanceof Error ? e.message : "Couldn't process the recording.";
+        // requestAiParse throws this when fetch itself failed.
+        if (onOffline && /offline|can't be reached/i.test(message) && (await onOffline(blob, type).catch(() => false))) return;
+        onError(message);
       } finally {
         setPhase("idle");
       }

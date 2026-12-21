@@ -4,8 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, CalendarDays, Check, Flag, Folder, Lightbulb, ListTodo, StickyNote } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useProjects } from "@/lib/queries";
-import { runMutation } from "@/lib/mutate";
-import { createTask } from "@/lib/taskActions";
+import { captureOrQueue, queueVoice } from "@/lib/offline/send";
 import { formatDueChip, parseQuickAdd } from "@/lib/parseQuickAdd";
 import { toast } from "@/lib/toast";
 import { VoiceRecorder } from "@/components/shared/VoiceRecorder";
@@ -41,7 +40,8 @@ export function CaptureSheet({ open, onClose }: CaptureSheetProps) {
   useEffect(() => {
     if (!open) return;
     setSaved(null);
-    supabase.auth.getUser().then(({ data: { user } }) => setUserId(user?.id ?? null));
+    // getSession reads the stored session, so it also works offline. RLS still checks every write.
+    supabase.auth.getSession().then(({ data: { session } }) => setUserId(session?.user.id ?? null));
   }, [open, supabase]);
 
   const parsed = useMemo(() => parseQuickAdd(body, projects), [body, projects]);
@@ -55,36 +55,31 @@ export function CaptureSheet({ open, onClose }: CaptureSheetProps) {
       if (!body.trim() || saving) return;
       setSaving(true);
 
-      const uid = userId ?? (await supabase.auth.getUser()).data.user?.id;
+      const uid = userId ?? (await supabase.auth.getSession()).data.session?.user.id;
       if (!uid) {
         setSaving(false);
         toast.error("You need to sign in to capture.");
         return;
       }
 
-      let ok = false;
-      let message = "Captured to Inbox";
-      if (type === "task") {
-        const created = await createTask(uid, {
-          title: parsed.title || body.trim(),
-          due_date: parsed.dueDate,
-          priority: parsed.priority ?? undefined,
-          project_id: parsed.project?.id ?? null,
-        });
-        ok = Boolean(created);
-        message = dueChip ? `Task added · ${dueChip}` : "Task added";
-      } else {
-        const res = await runMutation({
-          request: () =>
-            supabase
-              .from("inbox_items")
-              .insert({ user_id: uid, body: body.trim(), source: "typed", state: "inbox", suggested_type: type })
-              .select("id"),
-          revalidateKeys: [`inbox_items:${uid}`],
-          errorMsg: "Couldn't capture",
-        });
-        ok = res.ok;
-      }
+      const result =
+        type === "task"
+          ? await captureOrQueue({
+              kind: "task",
+              userId: uid,
+              fields: {
+                title: parsed.title || body.trim(),
+                due_date: parsed.dueDate,
+                priority: parsed.priority ?? undefined,
+                project_id: parsed.project?.id ?? null,
+              },
+            })
+          : await captureOrQueue({ kind: "inbox", userId: uid, body: body.trim(), suggestedType: type, source: "typed" });
+
+      const ok = result !== "failed";
+      let message = type === "task" ? (dueChip ? `Task added · ${dueChip}` : "Task added") : "Captured to Inbox";
+      if (result === "queued") message = "Saved offline · will sync when you're back online";
+      if (result === "failed") toast.error(type === "task" ? "Couldn't create task" : "Couldn't capture");
 
       setSaving(false);
       if (!ok) return;
@@ -107,7 +102,7 @@ export function CaptureSheet({ open, onClose }: CaptureSheetProps) {
 
   const handleVoiceResult = useCallback(
     async (result: AiParseResponse) => {
-      const uid = userId ?? (await supabase.auth.getUser()).data.user?.id;
+      const uid = userId ?? (await supabase.auth.getSession()).data.session?.user.id;
       if (!uid) {
         toast.error("You need to sign in to capture.");
         return;
@@ -123,6 +118,17 @@ export function CaptureSheet({ open, onClose }: CaptureSheetProps) {
       } else {
         toast.error(summarize(summary));
       }
+    },
+    [userId, supabase, onClose]
+  );
+
+  const handleOfflineVoice = useCallback(
+    async (audio: Blob, mimeType: string) => {
+      const uid = userId ?? (await supabase.auth.getSession()).data.session?.user.id;
+      if (!uid || !(await queueVoice(uid, audio, mimeType))) return false;
+      toast.info("You're offline. The recording is saved and will be processed when you're back online.");
+      onClose();
+      return true;
     },
     [userId, supabase, onClose]
   );
@@ -230,7 +236,11 @@ export function CaptureSheet({ open, onClose }: CaptureSheetProps) {
           >
             Save &amp; add another
           </button>
-          <VoiceRecorder onResult={handleVoiceResult} onError={(message) => toast.error(message)} />
+          <VoiceRecorder
+            onResult={handleVoiceResult}
+            onError={(message) => toast.error(message)}
+            onOffline={handleOfflineVoice}
+          />
         </div>
       </div>
     </BottomSheet>
