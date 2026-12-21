@@ -3,6 +3,7 @@
 import { useCallback, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { createClient } from "@/lib/supabase/client";
+import { runMutation } from "@/lib/mutate";
 
 const BlockNoteEditor = dynamic(() => import("./shared/BlockNoteEditor"), {
   ssr: false,
@@ -24,10 +25,10 @@ export function ProjectNotes({ projectId, initialNotes }: ProjectNotesProps) {
       if (saveTimer.current) clearTimeout(saveTimer.current);
       saveTimer.current = setTimeout(async () => {
         setSaving(true);
-        await supabase
-          .from("projects")
-          .update({ notes: JSON.parse(content) })
-          .eq("id", projectId);
+        await runMutation({
+          request: () => supabase.from("projects").update({ notes: JSON.parse(content) }).eq("id", projectId).select("id"),
+          errorMsg: "Couldn't save notes",
+        });
         setSaving(false);
       }, 1000);
     },

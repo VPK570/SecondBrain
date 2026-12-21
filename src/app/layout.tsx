@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, JetBrains_Mono, Space_Grotesk } from "next/font/google";
 import "./globals.css";
+import { SwCleanup } from "@/components/shared/SwCleanup";
 
 export const viewport: Viewport = {
   themeColor: "#121413",
@@ -32,6 +33,14 @@ export const metadata: Metadata = {
   description: "Your personal task manager and second brain",
   manifest: "/manifest.json",
   applicationName: "Second Brain",
+  icons: {
+    icon: [
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/icon.svg", type: "image/svg+xml" },
+    ],
+    apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180" }],
+  },
+  other: { "mobile-web-app-capable": "yes" },
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
@@ -51,6 +60,7 @@ export default function RootLayout({
     >
       <body className="min-h-screen bg-background font-sans text-foreground antialiased">
         {children}
+        <SwCleanup />
       </body>
     </html>
   );

@@ -9,12 +9,19 @@ import {
   Inbox as InboxIcon,
   Lightbulb,
   ListTodo,
+  Loader2,
+  Wand2,
   Sparkles,
   StickyNote,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useInboxItems, type InboxItem } from "@/lib/queries";
 import { timeAgo } from "@/lib/timeAgo";
+import { runMutation } from "@/lib/mutate";
+import { createTask } from "@/lib/taskActions";
+import { requestAiParse } from "@/lib/ai/client";
+import { applyAiResult, summarize } from "@/lib/ai/apply";
+import { toast } from "@/lib/toast";
 
 interface InboxClientProps {
   userId: string;
@@ -37,10 +44,10 @@ function typeMeta(type: InboxItem["suggested_type"]) {
 
 export function InboxClient({ userId, initialItems }: InboxClientProps) {
   const supabase = createClient();
-  const { items, mutate } = useInboxItems(userId, initialItems);
+  const { items } = useInboxItems(userId, initialItems);
   const [filter, setFilter] = useState<Filter>("all");
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [bulkProgress, setBulkProgress] = useState<{ done: number; total: number } | null>(null);
 
   const inboxItems = useMemo(
     () => items.filter((item) => item.state === "inbox"),
@@ -62,60 +69,83 @@ export function InboxClient({ userId, initialItems }: InboxClientProps) {
   const processed = total - inboxItems.length;
   const progress = total === 0 ? 100 : Math.round((processed / total) * 100);
 
+  const inboxKey = `inbox_items:${userId}`;
+
+  function markProcessed(list: InboxItem[] | undefined, id: string, patch: Partial<InboxItem>) {
+    return (list ?? []).map((i) => (i.id === id ? { ...i, ...patch } : i));
+  }
+
   async function convertToTask(item: InboxItem) {
     setBusyId(item.id);
-    setError(null);
-    const { data: task, error: taskError } = await supabase
-      .from("tasks")
-      .insert({
-        user_id: userId,
-        title: item.body.slice(0, 200),
-        status: "todo",
-      })
-      .select("id")
-      .single();
-
-    if (taskError || !task) {
-      setBusyId(null);
-      setError(taskError?.message ?? "Could not create the task.");
-      return;
-    }
-
-    const { error: updateError } = await supabase
-      .from("inbox_items")
-      .update({
-        state: "converted",
+    const task = await createTask(userId, { title: item.body.slice(0, 200) }, { successMsg: "Task created" });
+    if (task) {
+      const patch = {
+        state: "converted" as const,
         converted_task_id: task.id,
-        suggested_type: "task",
+        suggested_type: "task" as const,
         processed_at: new Date().toISOString(),
-      })
-      .eq("id", item.id);
-
-    setBusyId(null);
-    if (updateError) {
-      setError(updateError.message);
-      return;
+      };
+      await runMutation<InboxItem[]>({
+        key: inboxKey,
+        optimistic: (list) => markProcessed(list, item.id, patch),
+        request: () => supabase.from("inbox_items").update(patch).eq("id", item.id).select("id"),
+        errorMsg: "Task created, but the inbox item wasn't cleared",
+      });
     }
-    await mutate();
+    setBusyId(null);
+  }
+
+  function isAiProcessed(item: InboxItem) {
+    return Boolean((item.extracted_data as { ai_processed?: boolean } | null)?.ai_processed);
+  }
+
+  /** Send one inbox item through the AI and file the results. Returns false on failure. */
+  async function processWithAi(item: InboxItem, quiet = false) {
+    setBusyId(item.id);
+    try {
+      const result = await requestAiParse({ text: item.body });
+      if (result.items.length === 0) {
+        if (!quiet) toast.info("The AI found nothing actionable in that item.");
+        return true;
+      }
+      const summary = await applyAiResult(userId, result, { source: "ai", sourceItemId: item.id });
+      if (!quiet) (summary.failed ? toast.error : toast.success)(summarize(summary));
+      return summary.failed === 0;
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "AI processing failed");
+      return false;
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function processAll() {
+    const queue = inboxItems.filter((i) => !isAiProcessed(i));
+    setBulkProgress({ done: 0, total: queue.length });
+    let ok = 0;
+    for (let index = 0; index < queue.length; index++) {
+      if (await processWithAi(queue[index], true)) ok++;
+      else break; // stop on first failure (quota, offline…)
+      setBulkProgress({ done: index + 1, total: queue.length });
+    }
+    setBulkProgress(null);
+    if (ok) toast.success(`Processed ${ok} item${ok > 1 ? "s" : ""}. Check Today and Review.`);
   }
 
   async function archive(item: InboxItem, state: "converted" | "dismissed") {
     setBusyId(item.id);
-    setError(null);
-    const { error: updateError } = await supabase
-      .from("inbox_items")
-      .update({
-        state,
-        processed_at: new Date().toISOString(),
-        ...(state === "converted" ? { suggested_type: "note" } : {}),
-      })
-      .eq("id", item.id);
+    const patch = {
+      state,
+      processed_at: new Date().toISOString(),
+      ...(state === "converted" ? { suggested_type: "note" as const } : {}),
+    };
+    await runMutation<InboxItem[]>({
+      key: inboxKey,
+      optimistic: (list) => markProcessed(list, item.id, patch),
+      request: () => supabase.from("inbox_items").update(patch).eq("id", item.id).select("id"),
+      errorMsg: "Couldn't update inbox item",
+    });
     setBusyId(null);
-    if (updateError) {
-      setError(updateError.message);
-      return;
-    }
-    await mutate();
   }
 
   return (
@@ -140,6 +170,25 @@ export function InboxClient({ userId, initialItems }: InboxClientProps) {
         </div>
       </section>
 
+      {inboxItems.filter((i) => !isAiProcessed(i)).length >= 2 && (
+        <button
+          type="button"
+          onClick={processAll}
+          disabled={bulkProgress !== null || busyId !== null}
+          className="flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-primary/30 bg-primary/10 px-md font-label-md text-label-md text-primary transition-colors hover:bg-primary/15 disabled:opacity-60"
+        >
+          {bulkProgress ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" /> Processing {bulkProgress.done + 1} of {bulkProgress.total}…
+            </>
+          ) : (
+            <>
+              <Wand2 className="h-4 w-4" /> Sort everything with AI
+            </>
+          )}
+        </button>
+      )}
+
       <div className="-mx-gutter flex items-center gap-sm overflow-x-auto px-gutter py-1 no-scrollbar md:mx-0 md:px-0" role="tablist">
         {filters.map((option) => {
           const active = filter === option.value;
@@ -161,12 +210,6 @@ export function InboxClient({ userId, initialItems }: InboxClientProps) {
           );
         })}
       </div>
-
-      {error && (
-        <p role="alert" className="rounded-lg bg-error-container px-sm py-xs font-body-sm text-body-sm text-on-error-container">
-          {error}
-        </p>
-      )}
 
       {visibleItems.length === 0 ? (
         <div className="flex flex-col items-center gap-sm rounded-xl border border-outline-variant/60 bg-surface-container-low px-md py-xl text-center">
@@ -217,6 +260,18 @@ export function InboxClient({ userId, initialItems }: InboxClientProps) {
                     <CheckCircle2 className="h-[18px] w-[18px]" />
                     Task
                   </button>
+                  {!isAiProcessed(item) && (
+                    <button
+                      type="button"
+                      onClick={() => processWithAi(item)}
+                      disabled={busy || bulkProgress !== null}
+                      title="Sort with AI"
+                      aria-label="Sort with AI"
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-surface-container-high text-primary transition-colors hover:bg-surface-bright disabled:opacity-50"
+                    >
+                      {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Wand2 className="h-5 w-5" />}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => archive(item, "converted")}

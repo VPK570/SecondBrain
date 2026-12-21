@@ -2,15 +2,26 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { User, Bell, Palette, LogOut, ChevronRight, Calendar, Loader2 } from "lucide-react";
+import { User, Palette, LogOut, ChevronRight, Calendar, Loader2, Download } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { toast } from "@/lib/toast";
+import { CalendarPicker } from "./CalendarPicker";
+import { NotificationSettings } from "./NotificationSettings";
+import { clearUserCaches } from "@/components/shared/SwCleanup";
+
+const CALENDAR_ERRORS: Record<string, string> = {
+  missing_code: "Google didn't return an authorization code.",
+  invalid_state: "Calendar connection expired or was tampered with. Try again.",
+  token_exchange_failed: "Couldn't exchange the Google authorization code.",
+  no_refresh_token: "Google didn't grant offline access. Remove the app at myaccount.google.com/permissions and retry.",
+  db_save_failed: "Couldn't save the calendar connection.",
+};
 
 const sections = [
   {
     title: "Account",
     items: [
       { icon: User, label: "Profile", description: "Manage your account details" },
-      { icon: Bell, label: "Notifications", description: "Configure alert preferences" },
       { icon: Palette, label: "Appearance", description: "Theme and display settings" },
     ],
   },
@@ -42,19 +53,30 @@ export default function SettingsContent() {
   useEffect(() => {
     if (searchParams.get("connected") === "true") {
       setCalendarConnected(true);
+      toast.success("Google Calendar connected");
+      router.replace("/settings");
+    }
+    const err = searchParams.get("error");
+    if (err) {
+      toast.error(CALENDAR_ERRORS[err] ?? `Calendar error: ${err}`);
       router.replace("/settings");
     }
   }, [searchParams, router]);
 
   async function handleDisconnect() {
     setDisconnecting(true);
-    await fetch("/api/google-calendar/disconnect", { method: "POST" });
-    setCalendarConnected(false);
+    const res = await fetch("/api/google-calendar/disconnect", { method: "POST" }).catch(() => null);
     setDisconnecting(false);
+    if (!res?.ok) {
+      toast.error("Couldn't disconnect Google Calendar. Try again.");
+      return;
+    }
+    setCalendarConnected(false);
   }
 
   async function handleSignOut() {
     await supabase.auth.signOut();
+    await clearUserCaches();
     router.push("/login");
   }
 
@@ -99,6 +121,8 @@ export default function SettingsContent() {
           </div>
         ))}
 
+        <NotificationSettings />
+
         {/* Integrations */}
         <div className="surface-1 rounded-lg overflow-hidden">
           <div className="px-md py-sm border-b border-outline-variant bg-surface-container-low">
@@ -114,7 +138,7 @@ export default function SettingsContent() {
                   Google Calendar
                 </p>
                 <p className="font-label-md text-label-md text-muted-foreground">
-                  Sync tasks with due dates to your Google Calendar
+                  Sync tasks to Google Calendar and show your events on Today
                 </p>
               </div>
               {calendarLoading ? (
@@ -141,7 +165,30 @@ export default function SettingsContent() {
                 </a>
               )}
             </div>
+            {calendarConnected && !calendarLoading && <CalendarPicker />}
           </div>
+        </div>
+
+        {/* Data */}
+        <div className="surface-1 rounded-lg overflow-hidden">
+          <div className="px-md py-sm border-b border-outline-variant bg-surface-container-low">
+            <h3 className="font-headline-md text-headline-md text-foreground font-medium">
+              Your data
+            </h3>
+          </div>
+          <a
+            href="/api/export"
+            download
+            className="flex items-center gap-md px-md py-sm hover:bg-surface-container-high transition-colors"
+          >
+            <Download className="w-5 h-5 text-muted-foreground shrink-0" />
+            <div className="flex-1 min-w-0">
+              <p className="font-body-md text-body-md text-foreground">Export all data</p>
+              <p className="font-label-md text-label-md text-muted-foreground">
+                Download everything as a JSON file
+              </p>
+            </div>
+          </a>
         </div>
 
         {/* Danger Zone */}

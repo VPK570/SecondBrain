@@ -4,6 +4,9 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { Search, Folder, CheckSquare, Inbox } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { runMutation } from "@/lib/mutate";
+import { createTask } from "@/lib/taskActions";
+import { toast } from "@/lib/toast";
 import { useProjects } from "@/lib/queries";
 
 // ponytail: user_id fetched from auth for RLS compliance
@@ -119,23 +122,48 @@ export function CommandPalette({ open, onOpen, onClose }: CommandPaletteProps) {
     if (!actionInput.trim()) return;
     setActionLoading(true);
 
+    if (!userId) {
+      toast.error("You need to sign in first.");
+      setActionLoading(false);
+      return;
+    }
+
     if (quickAction === "new-task") {
-      await supabase.from("tasks").insert({ title: actionInput.trim(), status: "todo", user_id: userId, due_date: actionDueDate || null, project_id: actionProject || null });
-      if (actionProject) localStorage.setItem("last_project_id", actionProject);
-      onClose();
-      router.push("/today");
+      const created = await createTask(
+        userId,
+        { title: actionInput.trim(), due_date: actionDueDate || null, project_id: actionProject || null },
+        { successMsg: "Task added" }
+      );
+      if (created) {
+        if (actionProject) localStorage.setItem("last_project_id", actionProject);
+        onClose();
+        router.push("/today");
+      }
     } else if (quickAction === "new-project") {
-      const { data } = await supabase
-        .from("projects")
-        .insert({ title: actionInput.trim(), user_id: userId })
-        .select()
-        .single();
-      onClose();
-      if (data) router.push(`/projects/${data.id}`);
+      const res = await runMutation<unknown, { id: string }>({
+        request: () => supabase.from("projects").insert({ title: actionInput.trim(), user_id: userId }).select("id").single(),
+        revalidateKeys: [`projects:${userId}`],
+        errorMsg: "Couldn't create project",
+      });
+      if (res.ok && res.data) {
+        onClose();
+        router.push(`/projects/${res.data.id}`);
+      }
     } else if (quickAction === "quick-capture") {
-      await supabase.from("inbox_items").insert({ body: actionInput.trim(), source: "typed", state: "inbox", user_id: userId });
-      onClose();
-      router.push("/");
+      const res = await runMutation({
+        request: () =>
+          supabase
+            .from("inbox_items")
+            .insert({ body: actionInput.trim(), source: "typed", state: "inbox", user_id: userId })
+            .select("id"),
+        revalidateKeys: [`inbox_items:${userId}`],
+        successMsg: "Captured to Inbox",
+        errorMsg: "Couldn't capture",
+      });
+      if (res.ok) {
+        onClose();
+        router.push("/");
+      }
     }
 
     setActionLoading(false);

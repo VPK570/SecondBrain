@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Pencil, Trash2, X, Clock } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { runMutation } from "@/lib/mutate";
 import type { StudySession } from "@/lib/queries";
 
 interface SessionHistoryProps {
@@ -34,12 +35,16 @@ export function SessionHistory({ sessions, mutateSessions }: SessionHistoryProps
   async function saveEdit() {
     if (!editSession) return;
     setUpdating(true);
-    await supabase.from("study_sessions").update({
+    const res = await runMutation({
+      request: () => supabase.from("study_sessions").update({
       duration_minutes: editDuration,
       notes: editNotes || null,
       date: editDate,
-    }).eq("id", editSession.id);
+    }).eq("id", editSession.id).select(),
+      errorMsg: "Couldn't save study session",
+    });
     setUpdating(false);
+    if (!res.ok) return;
     setEditSession(null);
     mutateSessions();
   }
@@ -47,8 +52,12 @@ export function SessionHistory({ sessions, mutateSessions }: SessionHistoryProps
   async function confirmDelete() {
     if (!deleteConfirm) return;
     setDeleting(true);
-    await supabase.from("study_sessions").delete().eq("id", deleteConfirm.id);
+    const res = await runMutation({
+      request: () => supabase.from("study_sessions").delete().eq("id", deleteConfirm.id).select(),
+      errorMsg: "Couldn't delete study session",
+    });
     setDeleting(false);
+    if (!res.ok) return;
     setDeleteConfirm(null);
     mutateSessions();
   }

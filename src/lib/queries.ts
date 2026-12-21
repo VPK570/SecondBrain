@@ -28,6 +28,8 @@ export interface Task {
   estimated_minutes?: number | null;
   is_unsure?: boolean;
   google_calendar_event_id?: string | null;
+  recurrence_rule?: string | null;
+  recurrence_parent_id?: string | null;
   created_at?: string;
   updated_at?: string;
   projects?:
@@ -106,7 +108,7 @@ export interface Assignment {
 }
 
 const TASK_SELECT =
-  "id, title, status, priority, due_date, scheduled_for, completed_at, snoozed_until, project_id, content, checklist, estimated_minutes, is_unsure, google_calendar_event_id, created_at, updated_at, projects!left(id, title)";
+  "id, title, status, priority, due_date, scheduled_for, completed_at, snoozed_until, project_id, content, checklist, estimated_minutes, is_unsure, google_calendar_event_id, recurrence_rule, recurrence_parent_id, created_at, updated_at, projects!left(id, title)";
 
 const INBOX_SELECT =
   "id, body, source, state, suggested_type, extracted_data, converted_task_id, created_at, processed_at";

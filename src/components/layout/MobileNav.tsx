@@ -12,7 +12,8 @@ import {
   type NavItem,
 } from "@/lib/navConfig";
 import { useInboxItems } from "@/lib/queries";
-import { CaptureSheet } from "./CaptureSheet";
+import { CaptureSheet, OPEN_CAPTURE_EVENT } from "./CaptureSheet";
+import { usePendingCaptures } from "@/lib/offline/usePendingCaptures";
 
 const controlClass =
   "relative flex min-h-[44px] min-w-[56px] flex-col items-center justify-center gap-1 py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-lg";
@@ -44,6 +45,7 @@ function MobileNavLink({ item, isActive }: { item: NavItem; isActive: boolean })
 export function MobileNav() {
   const pathname = usePathname();
   const [captureOpen, setCaptureOpen] = useState(false);
+  const pendingCaptures = usePendingCaptures();
   const [userId, setUserId] = useState<string | undefined>();
   const closeCapture = useCallback(() => setCaptureOpen(false), []);
 
@@ -51,6 +53,20 @@ export function MobileNav() {
     createClient()
       .auth.getUser()
       .then(({ data: { user } }) => setUserId(user?.id));
+  }, []);
+
+  // Open capture from the PWA "Quick capture" shortcut (/?capture=1) or from
+  // anywhere in the app via window.dispatchEvent(new Event(OPEN_CAPTURE_EVENT)).
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("capture") === "1") {
+      setCaptureOpen(true);
+      url.searchParams.delete("capture");
+      window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+    }
+    const open = () => setCaptureOpen(true);
+    window.addEventListener(OPEN_CAPTURE_EVENT, open);
+    return () => window.removeEventListener(OPEN_CAPTURE_EVENT, open);
   }, []);
 
   const { items } = useInboxItems(userId);
@@ -108,9 +124,18 @@ export function MobileNav() {
               aria-label="Capture"
               aria-haspopup="dialog"
               aria-expanded={captureOpen}
-              className="flex h-14 w-14 items-center justify-center rounded-full bg-primary-container text-on-primary-container shadow-fab transition-all hover:bg-primary active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+              className="relative flex h-14 w-14 items-center justify-center rounded-full bg-primary-container text-on-primary-container shadow-fab transition-all hover:bg-primary active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
             >
               <Plus className="h-7 w-7" strokeWidth={2.6} />
+              {pendingCaptures > 0 && (
+                <span
+                  className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-secondary px-1 text-label-sm font-label-sm font-bold text-on-secondary ring-2 ring-surface"
+                  title={`${pendingCaptures} waiting to sync`}
+                >
+                  <span className="sr-only">{pendingCaptures} captures waiting to sync</span>
+                  <span aria-hidden>{pendingCaptures}</span>
+                </span>
+              )}
             </button>
             <span className="mt-1.5 text-label-sm font-label-sm font-medium text-on-surface-variant">
               Capture

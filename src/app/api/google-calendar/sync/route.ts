@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { getCalendarClient } from "@/lib/google-calendar";
+import { getCalendarClient, isInvalidGrant, markCalendarRevoked } from "@/lib/google-calendar";
 import { createClient } from "@/lib/supabase/server";
 
 interface SyncPayload {
@@ -11,6 +11,20 @@ interface SyncPayload {
 }
 
 export async function POST(request: NextRequest) {
+  try {
+    return await sync(request);
+  } catch (e) {
+    // A revoked or expired Google grant: forget it so Settings offers "Connect" again.
+    if (isInvalidGrant(e)) {
+      const { data: { user } } = await (await createClient()).auth.getUser();
+      if (user) await markCalendarRevoked(user.id).catch(() => undefined);
+      return NextResponse.json({ error: "calendar_revoked" }, { status: 409 });
+    }
+    return NextResponse.json({ error: "calendar_sync_failed" }, { status: 502 });
+  }
+}
+
+async function sync(request: NextRequest) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) {
@@ -20,7 +34,12 @@ export async function POST(request: NextRequest) {
   const body: SyncPayload = await request.json();
   const { taskId, title, dueDate, status, eventId } = body;
 
-  const calendar = await getCalendarClient(user.id);
+  let calendar;
+  try {
+    calendar = await getCalendarClient(user.id);
+  } catch (e) {
+    return NextResponse.json({ error: (e as Error).message }, { status: 500 });
+  }
   if (!calendar) {
     return NextResponse.json({ error: "calendar_not_connected" }, { status: 400 });
   }

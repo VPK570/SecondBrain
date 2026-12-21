@@ -2,7 +2,7 @@
 
 import { useState, useMemo } from "react";
 import { Plus, X } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
+import { createTask, updateTask, deleteTask, type TaskPatch } from "@/lib/taskActions";
 import { formatDue } from "@/lib/formatDue";
 import { isOverdue } from "@/lib/isOverdue";
 import { getPriorityColor } from "@/lib/priorityColors";
@@ -26,7 +26,7 @@ type StatusFilter = "all" | "todo" | "in_progress" | "done";
 type PriorityFilter = "all" | "high" | "medium" | "low";
 
 export function TasksListClient({ userId, initialTasks, initialProjects }: TasksListClientProps) {
-  const { tasks, mutate } = useTasks(userId, initialTasks);
+  const { tasks } = useTasks(userId, initialTasks);
   const { projects } = useProjects(userId, initialProjects);
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
@@ -38,8 +38,6 @@ export function TasksListClient({ userId, initialTasks, initialProjects }: Tasks
   const [addPriority, setAddPriority] = useState("low");
   const [addDue, setAddDue] = useState("");
   const [adding, setAdding] = useState(false);
-  const [addError, setAddError] = useState("");
-  const supabase = createClient();
 
   const sorted = useMemo(() => {
     const filtered = tasks.filter((t) => {
@@ -62,27 +60,15 @@ export function TasksListClient({ userId, initialTasks, initialProjects }: Tasks
   async function submitAddTask() {
     if (!addTitle.trim()) return;
     setAdding(true);
-    const { data, error } = await supabase
-      .from("tasks")
-      .insert({
-        title: addTitle.trim(),
-        status: addStatus,
-        priority: addPriority,
-        due_date: addDue || null,
-        project_id: addProject || null,
-        user_id: userId,
-      })
-      .select("id, title, status, priority, due_date, project_id, content, projects!left(id, title)")
-      .single();
+    const created = await createTask(userId, {
+      title: addTitle.trim(),
+      status: addStatus,
+      priority: addPriority,
+      due_date: addDue || null,
+      project_id: addProject || null,
+    });
     setAdding(false);
-    if (error) {
-      setAddError(error.message);
-    } else if (!data) {
-      setAddError("Insert blocked — you may not have permission. Try logging out and back in.");
-    }
-    if (data && !error) {
-      setAddError("");
-      await mutate();
+    if (created) {
       setAddTitle("");
       setAddProject("");
       setAddStatus("todo");
@@ -105,7 +91,7 @@ export function TasksListClient({ userId, initialTasks, initialProjects }: Tasks
           </p>
         </div>
         <button
-          onClick={() => { setAddOpen(true); setAddError(""); }}
+          onClick={() => setAddOpen(true)}
           className="flex items-center gap-xs px-sm py-xs rounded bg-primary-container text-on-primary-container font-label-md text-label-md hover:brightness-110 transition-all active:scale-[0.98]"
         >
           <Plus className="w-4 h-4" />
@@ -205,16 +191,11 @@ export function TasksListClient({ userId, initialTasks, initialProjects }: Tasks
           task={selectedTask}
           projectName={getProjectName(selectedTask) ?? undefined}
           onUpdate={async (field, value) => {
-            const { error } = await supabase.from("tasks").update({ [field]: value }).eq("id", selectedTask.id);
-            if (!error) {
-              setSelectedTask((prev) => (prev ? { ...prev, [field]: value } : null));
-              await mutate();
-            }
+            const updated = await updateTask(userId, selectedTask, { [field]: value } as TaskPatch);
+            if (updated) setSelectedTask(updated);
           }}
           onDelete={async () => {
-            await supabase.from("tasks").delete().eq("id", selectedTask.id);
-            setSelectedTask(null);
-            await mutate();
+            if (await deleteTask(userId, selectedTask)) setSelectedTask(null);
           }}
         />
       )}
@@ -291,9 +272,6 @@ export function TasksListClient({ userId, initialTasks, initialProjects }: Tasks
                 />
               </div>
             </div>
-            {addError && (
-              <p className="text-red-400 font-body-sm text-body-sm mt-sm">{addError}</p>
-            )}
             <div className="flex justify-end gap-sm mt-lg">
               <button
                 onClick={() => setAddOpen(false)}

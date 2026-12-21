@@ -3,6 +3,7 @@
 import { useState, useMemo } from "react";
 import { Plus, X, Pencil, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { runMutation } from "@/lib/mutate";
 import type { Subject, Assessment } from "@/lib/queries";
 
 interface AssessmentsTabProps {
@@ -72,7 +73,8 @@ export function AssessmentsTab({
     e.preventDefault();
     if (!title.trim() || !date) return;
     setSaving(true);
-    await supabase.from("assessments").insert({
+    const res = await runMutation({
+      request: () => supabase.from("assessments").insert({
       user_id: userId,
       subject_id: subjectId,
       title: title.trim(),
@@ -81,8 +83,11 @@ export function AssessmentsTab({
       max_marks: maxMarks ? Number(maxMarks) : null,
       obtained_marks: obtainedMarks ? Number(obtainedMarks) : null,
       notes: notes || null,
+    }).select(),
+      errorMsg: "Couldn't save assessment",
     });
     setSaving(false);
+    if (!res.ok) return;
     setTitle("");
     setDate("");
     setMaxMarks("");
@@ -93,13 +98,17 @@ export function AssessmentsTab({
   }
 
   async function updateMarks(id: string, obtained: string, max: string) {
-    await supabase
+    const res = await runMutation({
+      request: () => supabase
       .from("assessments")
       .update({
         obtained_marks: obtained ? Number(obtained) : null,
         max_marks: max ? Number(max) : null,
       })
-      .eq("id", id);
+      .eq("id", id).select(),
+      errorMsg: "Couldn't save assessment",
+    });
+    if (!res.ok) return;
     mutateAssessments();
   }
 
@@ -116,15 +125,19 @@ export function AssessmentsTab({
   async function saveEdit() {
     if (!editTitle.trim() || !editDate || !editAssessment) return;
     setUpdating(true);
-    await supabase.from("assessments").update({
+    const res = await runMutation({
+      request: () => supabase.from("assessments").update({
       title: editTitle.trim(),
       subject_id: editSubjectId,
       type: editType,
       date: editDate,
       max_marks: editMaxMarks ? Number(editMaxMarks) : null,
       notes: editNotes || null,
-    }).eq("id", editAssessment.id);
+    }).eq("id", editAssessment.id).select(),
+      errorMsg: "Couldn't save assessment",
+    });
     setUpdating(false);
+    if (!res.ok) return;
     setEditAssessment(null);
     mutateAssessments();
   }
@@ -132,8 +145,12 @@ export function AssessmentsTab({
   async function confirmDelete() {
     if (!deleteConfirm) return;
     setDeleting(true);
-    await supabase.from("assessments").delete().eq("id", deleteConfirm.id);
+    const res = await runMutation({
+      request: () => supabase.from("assessments").delete().eq("id", deleteConfirm.id).select(),
+      errorMsg: "Couldn't delete assessment",
+    });
     setDeleting(false);
+    if (!res.ok) return;
     setDeleteConfirm(null);
     mutateAssessments();
   }

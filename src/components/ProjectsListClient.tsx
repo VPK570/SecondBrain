@@ -15,6 +15,8 @@ import {
   X,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { runMutation } from "@/lib/mutate";
+import { updateTask } from "@/lib/taskActions";
 import { useProjects, useTasks, type Project, type Task } from "@/lib/queries";
 import { formatDue } from "@/lib/formatDue";
 import { parseLocalDate } from "@/lib/parseLocalDate";
@@ -39,8 +41,8 @@ function statusLabel(status?: string) {
 }
 
 export function ProjectsListClient({ userId, initialProjects, initialTasks }: ProjectsListClientProps) {
-  const { projects, mutate } = useProjects(userId, initialProjects);
-  const { tasks, mutate: mutateTasks } = useTasks(userId, initialTasks);
+  const { projects } = useProjects(userId, initialProjects);
+  const { tasks } = useTasks(userId, initialTasks);
   const router = useRouter();
   const supabase = createClient();
 
@@ -80,47 +82,53 @@ export function ProjectsListClient({ userId, initialProjects, initialTasks }: Pr
   async function saveEdit() {
     if (!editTitle.trim() || !editProject) return;
     setSaving(true);
-    await supabase.from("projects").update({ title: editTitle.trim(), status: editStatus }).eq("id", editProject.id);
+    const target = editProject;
+    const patch = { title: editTitle.trim(), status: editStatus };
+    const res = await runMutation<Project[]>({
+      key: `projects:${userId}`,
+      optimistic: (list) => (list ?? []).map((p) => (p.id === target.id ? { ...p, ...patch } : p)),
+      request: () => supabase.from("projects").update(patch).eq("id", target.id).select("id"),
+      errorMsg: "Couldn't save project",
+    });
     setSaving(false);
-    setEditProject(null);
-    await mutate();
+    if (res.ok) setEditProject(null);
   }
 
   async function createProject(event: React.FormEvent) {
     event.preventDefault();
     if (!newTitle.trim()) return;
     setCreating(true);
-    const { data } = await supabase
-      .from("projects")
-      .insert({ title: newTitle.trim(), user_id: userId })
-      .select()
-      .single();
+    const res = await runMutation<Project[], Project>({
+      request: () => supabase.from("projects").insert({ title: newTitle.trim(), user_id: userId }).select().single(),
+      revalidateKeys: [`projects:${userId}`],
+      errorMsg: "Couldn't create project",
+    });
     setCreating(false);
-    if (data) {
+    if (res.ok && res.data) {
       setNewTitle("");
       setCreateOpen(false);
-      await mutate();
-      router.push(`/projects/${data.id}`);
+      router.push(`/projects/${res.data.id}`);
     }
   }
 
   async function confirmDelete() {
     if (!deleteConfirm) return;
     setDeleting(true);
-    await supabase.from("projects").delete().eq("id", deleteConfirm.id);
+    const target = deleteConfirm;
+    const res = await runMutation<Project[]>({
+      key: `projects:${userId}`,
+      optimistic: (list) => (list ?? []).filter((p) => p.id !== target.id),
+      request: () => supabase.from("projects").delete().eq("id", target.id).select("id"),
+      revalidateKeys: [`tasks:${userId}`],
+      successMsg: "Project deleted",
+      errorMsg: "Couldn't delete project",
+    });
     setDeleting(false);
-    setDeleteConfirm(null);
-    await mutate();
-    await mutateTasks();
+    if (res.ok) setDeleteConfirm(null);
   }
 
   async function toggleTask(task: Task) {
-    const done = task.status === "done";
-    await supabase
-      .from("tasks")
-      .update({ status: done ? "todo" : "done", completed_at: done ? null : new Date().toISOString() })
-      .eq("id", task.id);
-    await mutateTasks();
+    await updateTask(userId, task, { status: task.status === "done" ? "todo" : "done" });
   }
 
   return (

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import { Plus, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { runMutation } from "@/lib/mutate";
 import { navItems, footerItems, isNavItemActive } from "@/lib/navConfig";
 
 export function Sidebar() {
@@ -38,16 +39,17 @@ export function Sidebar() {
     if (!newProjectTitle.trim() || !userId) return;
     setCreating(true);
     const supabase = createClient();
-    const { data, error } = await supabase
-      .from("projects")
-      .insert({ title: newProjectTitle.trim(), user_id: userId })
-      .select()
-      .single();
+    const uid = userId;
+    const res = await runMutation<unknown, { id: string }>({
+      request: () => supabase.from("projects").insert({ title: newProjectTitle.trim(), user_id: uid }).select("id").single(),
+      revalidateKeys: [`projects:${uid}`],
+      errorMsg: "Couldn't create project",
+    });
     setCreating(false);
-    if (data && !error) {
+    if (res.ok && res.data) {
       setNewProjectTitle("");
       setShowDialog(false);
-      router.push(`/projects/${data.id}`);
+      router.push(`/projects/${res.data.id}`);
     }
   }
 

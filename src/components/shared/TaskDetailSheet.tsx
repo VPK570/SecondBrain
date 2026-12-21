@@ -11,11 +11,13 @@ import {
   FolderOpen,
   ListChecks,
   Plus,
+  Repeat,
   Trash2,
   X,
 } from "lucide-react";
 import type { ChecklistItem } from "@/lib/queries";
 import { parseLocalDate } from "@/lib/parseLocalDate";
+import { describeRule } from "@/lib/recurrence";
 
 interface TaskDetailSheetProps {
   open: boolean;
@@ -30,6 +32,7 @@ interface TaskDetailSheetProps {
     content?: string | null;
     checklist?: ChecklistItem[] | null;
     estimated_minutes?: number | null;
+    recurrence_rule?: string | null;
   };
   projectName?: string;
   onUpdate: (field: string, value: unknown) => Promise<void>;
@@ -57,6 +60,16 @@ function formatDay(value: string | null | undefined): string {
     month: "short",
     day: "numeric",
   });
+}
+
+/** Repeat choices anchored on the task's due date (or today). */
+function repeatOptions(dueDate: string | null, current: string | null | undefined) {
+  const base = dueDate ? parseLocalDate(dueDate.slice(0, 10)) : new Date();
+  const weekly = `weekly:${base.getDay()}`;
+  const monthly = `monthly:${base.getDate()}`;
+  const values = ["daily", "weekdays", weekly, monthly];
+  if (current && !values.includes(current)) values.push(current);
+  return values.map((value) => ({ value, label: describeRule(value) }));
 }
 
 const priorityLabel: Record<string, string> = {
@@ -352,6 +365,28 @@ export function TaskDetailSheet({
                     <option value="45">45 mins</option>
                     <option value="60">1 hour</option>
                     <option value="90">1.5 hours</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="col-span-2 flex min-w-0 items-center gap-2.5 rounded-lg bg-surface-container p-2.5">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-surface-container-high text-primary">
+                  <Repeat className="h-[18px] w-[18px]" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate font-label-sm text-label-sm text-on-surface-variant">Repeat</div>
+                  <select
+                    value={task.recurrence_rule ?? ""}
+                    onChange={(event) => onUpdate("recurrence_rule", event.target.value || null)}
+                    aria-label="Repeat"
+                    className="w-full bg-transparent font-body-sm text-body-sm font-medium text-on-surface focus:outline-none"
+                  >
+                    <option value="">Never</option>
+                    {repeatOptions(task.due_date, task.recurrence_rule).map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>

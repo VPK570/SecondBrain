@@ -3,6 +3,7 @@
 import { useState, useMemo } from "react";
 import { Plus, CheckCircle2, X, Pencil, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { runMutation } from "@/lib/mutate";
 import type { Subject, Assignment } from "@/lib/queries";
 
 interface AssignmentsTabProps {
@@ -77,14 +78,18 @@ export function AssignmentsTab({
     e.preventDefault();
     if (!title.trim() || !dueDate) return;
     setSaving(true);
-    await supabase.from("assignments").insert({
+    const res = await runMutation({
+      request: () => supabase.from("assignments").insert({
       user_id: userId,
       subject_id: subjectId,
       title: title.trim(),
       due_date: dueDate,
       priority,
+    }).select(),
+      errorMsg: "Couldn't save assignment",
     });
     setSaving(false);
+    if (!res.ok) return;
     setTitle("");
     setDueDate("");
     setPriority("medium");
@@ -94,7 +99,11 @@ export function AssignmentsTab({
 
   async function toggleDone(id: string, currentStatus: string) {
     const newStatus = currentStatus === "done" ? "todo" : "done";
-    await supabase.from("assignments").update({ status: newStatus }).eq("id", id);
+    const res = await runMutation({
+      request: () => supabase.from("assignments").update({ status: newStatus }).eq("id", id).select(),
+      errorMsg: "Couldn't save assignment",
+    });
+    if (!res.ok) return;
     mutateAssignments();
   }
 
@@ -109,13 +118,17 @@ export function AssignmentsTab({
   async function saveEdit() {
     if (!editTitle.trim() || !editDueDate || !editAssignment) return;
     setUpdating(true);
-    await supabase.from("assignments").update({
+    const res = await runMutation({
+      request: () => supabase.from("assignments").update({
       title: editTitle.trim(),
       subject_id: editSubjectId,
       due_date: editDueDate,
       priority: editPriority,
-    }).eq("id", editAssignment.id);
+    }).eq("id", editAssignment.id).select(),
+      errorMsg: "Couldn't save assignment",
+    });
     setUpdating(false);
+    if (!res.ok) return;
     setEditAssignment(null);
     mutateAssignments();
   }
@@ -123,8 +136,12 @@ export function AssignmentsTab({
   async function confirmDelete() {
     if (!deleteConfirm) return;
     setDeleting(true);
-    await supabase.from("assignments").delete().eq("id", deleteConfirm.id);
+    const res = await runMutation({
+      request: () => supabase.from("assignments").delete().eq("id", deleteConfirm.id).select(),
+      errorMsg: "Couldn't delete assignment",
+    });
     setDeleting(false);
+    if (!res.ok) return;
     setDeleteConfirm(null);
     mutateAssignments();
   }
