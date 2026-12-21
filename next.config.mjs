@@ -4,6 +4,8 @@ const withPWA = withPWAInit({
   dest: "public",
   register: true,
   skipWaiting: true,
+  // Push + notificationclick handlers (src/worker/index.ts).
+  customWorkerSrc: "src/worker",
   disable: process.env.NODE_ENV === "development",
   runtimeCaching: [
     {

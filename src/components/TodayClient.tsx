@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Check, Clock, Inbox, Sparkles } from "lucide-react";
 import { useTasks, useInboxItems, type Task } from "@/lib/queries";
@@ -42,6 +42,16 @@ export function TodayClient({
   const { logs } = useHabitLogs(userId, initialLogs);
   const { items } = useInboxItems(userId);
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
+
+  // Notification taps open /today?task=<id>: show that task, then clean the URL.
+  useEffect(() => {
+    const taskId = new URLSearchParams(window.location.search).get("task");
+    if (!taskId) return;
+    const target = tasks.find((t) => t.id === taskId);
+    if (!target) return;
+    setSelectedTask(target);
+    window.history.replaceState(null, "", "/today");
+  }, [tasks]);
 
   const today = localDateStr();
   const inboxCount = items.filter((item) => item.state === "inbox").length;

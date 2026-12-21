@@ -2,10 +2,11 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { User, Bell, Palette, LogOut, ChevronRight, Calendar, Loader2, Download } from "lucide-react";
+import { User, Palette, LogOut, ChevronRight, Calendar, Loader2, Download } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { toast } from "@/lib/toast";
 import { CalendarPicker } from "./CalendarPicker";
+import { NotificationSettings } from "./NotificationSettings";
 
 const CALENDAR_ERRORS: Record<string, string> = {
   missing_code: "Google didn't return an authorization code.",
@@ -20,7 +21,6 @@ const sections = [
     title: "Account",
     items: [
       { icon: User, label: "Profile", description: "Manage your account details" },
-      { icon: Bell, label: "Notifications", description: "Configure alert preferences" },
       { icon: Palette, label: "Appearance", description: "Theme and display settings" },
     ],
   },
@@ -118,6 +118,8 @@ export default function SettingsContent() {
             </div>
           </div>
         ))}
+
+        <NotificationSettings />
 
         {/* Integrations */}
         <div className="surface-1 rounded-lg overflow-hidden">
