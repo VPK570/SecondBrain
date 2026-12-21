@@ -7,6 +7,16 @@ import { RESPONSE_JSON_SCHEMA, normalizeModelOutput, type AiParseResult } from "
 // model id with GEMINI_MODEL if you want behaviour to stay fixed.
 const DEFAULT_MODEL = "gemini-flash-latest";
 
+export function geminiModel() {
+  return process.env.GEMINI_MODEL || DEFAULT_MODEL;
+}
+
+export function geminiClient() {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) throw new Error("GEMINI_API_KEY is not configured");
+  return new GoogleGenAI({ apiKey });
+}
+
 export interface ParseInput {
   text?: string;
   audio?: string;
@@ -46,9 +56,7 @@ function weekday(localNow: string) {
 }
 
 export async function parseWithGemini(input: ParseInput): Promise<AiParseResult> {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) throw new Error("GEMINI_API_KEY is not configured");
-  const ai = new GoogleGenAI({ apiKey });
+  const ai = geminiClient();
 
   const parts: ({ text: string } | { inlineData: { mimeType: string; data: string } })[] = [
     { text: buildPrompt(input, Boolean(input.audio)) },
@@ -57,7 +65,7 @@ export async function parseWithGemini(input: ParseInput): Promise<AiParseResult>
   if (input.text) parts.push({ text: `Input:\n"""\n${input.text}\n"""` });
 
   const response = await ai.models.generateContent({
-    model: process.env.GEMINI_MODEL || DEFAULT_MODEL,
+    model: geminiModel(),
     contents: [{ role: "user", parts }],
     config: {
       responseMimeType: "application/json",

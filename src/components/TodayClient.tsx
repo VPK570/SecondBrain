@@ -9,6 +9,7 @@ import { TaskDetailSheet } from "@/components/shared/TaskDetailSheet";
 import { updateTask, deleteTask, type TaskPatch } from "@/lib/taskActions";
 import { toggleHabitForDay } from "@/lib/habitActions";
 import { ScheduleStrip } from "@/components/today/ScheduleStrip";
+import { BriefCard } from "@/components/today/BriefCard";
 
 interface TodayClientProps {
   userId: string;
@@ -113,6 +114,8 @@ export function TodayClient({
           <span className="absolute bottom-0 right-0 h-3 w-3 rounded-full bg-primary ring-2 ring-surface" />
         </Link>
       </section>
+
+      <BriefCard day={today} />
 
       <ScheduleStrip day={today} tasks={tasks} onOpenTask={setSelectedTask} />
 

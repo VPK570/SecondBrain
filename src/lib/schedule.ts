@@ -71,15 +71,24 @@ function addDays(day: string, n: number) {
   return localDay(new Date(y, m - 1, d + n));
 }
 
-/** Whether an event touches the local calendar day `day` ("YYYY-MM-DD"). */
-export function eventOnDay(e: CalendarEvent, day: string): boolean {
+/**
+ * Whether an event touches the calendar day `day` ("YYYY-MM-DD"), in the
+ * runtime's timezone, or in the zone with this Date#getTimezoneOffset() value.
+ */
+export function eventOnDay(e: CalendarEvent, day: string, tzOffsetMinutes?: number): boolean {
   if (e.allDay) {
     const end = e.end > e.start ? e.end : addDays(e.start, 1);
     return e.start <= day && day < end;
   }
   const [y, m, d] = day.split("-").map(Number);
-  const dayStart = new Date(y, m - 1, d).getTime();
-  const dayEnd = new Date(y, m - 1, d + 1).getTime();
+  const dayStart =
+    tzOffsetMinutes === undefined
+      ? new Date(y, m - 1, d).getTime()
+      : Date.UTC(y, m - 1, d) + tzOffsetMinutes * 60_000;
+  const dayEnd =
+    tzOffsetMinutes === undefined
+      ? new Date(y, m - 1, d + 1).getTime()
+      : Date.UTC(y, m - 1, d + 1) + tzOffsetMinutes * 60_000;
   const s = new Date(e.start).getTime();
   const en = Math.max(new Date(e.end).getTime(), s);
   // Zero-length events count if they start inside the day.
