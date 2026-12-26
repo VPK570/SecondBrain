@@ -3,13 +3,14 @@
 import { useEffect, useState } from "react";
 import useSWR from "swr";
 import { ChevronDown, Loader2, RefreshCw, Sparkles } from "lucide-react";
+import { apiFetch } from "@/lib/api";
 import { toast } from "@/lib/toast";
 import type { BriefResult } from "@/lib/brief/server";
 
 const COLLAPSED_KEY = "sb:brief-collapsed";
 
 async function fetchBrief(day: string, regenerate = false): Promise<BriefResult> {
-  const res = await fetch("/api/brief", {
+  const res = await apiFetch("/api/brief", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ day, tzOffsetMinutes: new Date().getTimezoneOffset(), regenerate }),

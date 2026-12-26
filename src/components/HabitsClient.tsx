@@ -5,13 +5,9 @@ import { Plus, X, Repeat, ChevronLeft, ChevronRight, Trash2, Pencil } from "luci
 import { createClient } from "@/lib/supabase/client";
 import { runMutation } from "@/lib/mutate";
 import { setHabitCount, toggleHabitForDay } from "@/lib/habitActions";
+import { LoadState } from "@/components/retro";
 import { useHabits, useHabitLogs, type Habit, type HabitLog } from "@/lib/habitQueries";
-
-interface HabitsClientProps {
-  userId: string;
-  initialHabits: Habit[];
-  initialLogs: HabitLog[];
-}
+import { useUser } from "@/lib/session";
 
 const EMOJI_OPTIONS = ["✓", "💪", "📚", "🧘", "💧", "🏃", "✍️", "🎯", "😴", "🥗", "🧹", "💰"];
 
@@ -269,9 +265,12 @@ function HabitDialog({
   );
 }
 
-export function HabitsClient({ userId, initialHabits, initialLogs }: HabitsClientProps) {
-  const { habits } = useHabits(userId, initialHabits);
-  const { logs } = useHabitLogs(userId, initialLogs);
+export function HabitsClient() {
+  const { id: userId } = useUser();
+  const habitList = useHabits(userId);
+  const logList = useHabitLogs(userId);
+  const { habits } = habitList;
+  const { logs } = logList;
   const supabase = createClient();
 
   const [addOpen, setAddOpen] = useState(false);
@@ -415,7 +414,9 @@ export function HabitsClient({ userId, initialHabits, initialLogs }: HabitsClien
           </h2>
           <p className="font-body-md text-body-md text-muted-foreground flex items-center gap-sm">
             <Repeat className="w-4 h-4" />
-            {completedToday}/{habits.length} completed today
+            {habitList.status === "ready" && logList.status === "ready"
+              ? `${completedToday}/${habits.length} completed today`
+              : "Watch each habit grow"}
           </p>
         </div>
         <button
@@ -427,6 +428,7 @@ export function HabitsClient({ userId, initialHabits, initialLogs }: HabitsClien
         </button>
       </div>
 
+      <LoadState of={[habitList, logList]}>
       {/* Today's Checklist */}
       <div className="surface-1 rounded-lg overflow-hidden mb-lg">
         <div className="px-md py-sm border-b border-outline-variant bg-surface-container-low flex items-center justify-between">
@@ -557,6 +559,8 @@ export function HabitsClient({ userId, initialHabits, initialLogs }: HabitsClien
           <p className="font-mono text-mono text-[10px] text-muted-foreground">completion</p>
         </div>
       </div>
+
+      </LoadState>
 
       {/* Add Habit Dialog */}
       <HabitDialog

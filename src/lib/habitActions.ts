@@ -23,7 +23,8 @@ export async function setHabitCount(
     const res = await runMutation<HabitLog[]>({
       key,
       optimistic: (list) => (list ?? []).filter((l) => l.id !== existing.id),
-      request: () => supabase.from("habit_logs").delete().eq("id", existing.id).select("id"),
+      // By habit and day: right after a tap, `existing` still has a made-up id.
+      request: () => supabase.from("habit_logs").delete().eq("habit_id", habit.id).eq("logged_date", date).select("id"),
       errorMsg: "Couldn't update habit",
     });
     return res.ok;

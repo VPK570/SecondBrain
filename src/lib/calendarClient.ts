@@ -1,6 +1,7 @@
 "use client";
 
 import useSWR from "swr";
+import { apiFetch } from "@/lib/api";
 import { toast } from "@/lib/toast";
 import type { CalendarEvent } from "@/lib/schedule";
 
@@ -13,7 +14,7 @@ export interface EventsResponse {
 let revokedToastShown = false;
 
 async function fetchEvents(url: string): Promise<EventsResponse> {
-  const res = await fetch(url);
+  const res = await apiFetch(url);
   if (!res.ok) throw new Error(`calendar events ${res.status}`);
   const body = (await res.json()) as EventsResponse;
   if (body.revoked && !revokedToastShown) {
@@ -30,6 +31,8 @@ export function useCalendarEvents(day: string, days = 1) {
   const to = new Date(y, m - 1, d + days).toISOString();
   const url = `/api/google-calendar/events?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
   const { data, error, isLoading } = useSWR<EventsResponse>(`calendarEvents:${url}`, () => fetchEvents(url), {
+    // The app turns this on, but here it would show one day's events under another.
+    keepPreviousData: false,
     refreshInterval: 5 * 60 * 1000,
     revalidateOnFocus: true,
     dedupingInterval: 60 * 1000,

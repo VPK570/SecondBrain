@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Plus, MoreHorizontal, Calendar, ArrowRight, X, Pencil, Trash2 } from "lucide-react";
 import { DragDropContext, Droppable, Draggable, type DropResult } from "@hello-pangea/dnd";
 import { createClient } from "@/lib/supabase/client";
@@ -14,15 +14,11 @@ import { TaskDetailSheet } from "@/components/shared/TaskDetailSheet";
 import { StatusChip } from "@/components/shared/StatusChip";
 import { OverdueDot } from "@/components/shared/OverdueDot";
 import { ProjectNotes } from "@/components/ProjectNotes";
-import { useProjectTasks, type Task } from "@/lib/queries";
+import { Empty, LoadState } from "@/components/retro";
+import { useProjects, useProjectTasks, type Project, type Task } from "@/lib/queries";
+import { useUser } from "@/lib/session";
 
 type ViewMode = "kanban" | "list";
-
-interface ProjectClientProps {
-  project: { id: string; title: string; status?: string; description?: string; notes?: string };
-  userId: string;
-  initialTasks: Task[];
-}
 
 const statusLabels: Record<string, string> = {
   todo: "To Do",
@@ -30,12 +26,40 @@ const statusLabels: Record<string, string> = {
   done: "Done",
 };
 
-export function ProjectClient({ project, userId, initialTasks }: ProjectClientProps) {
+/** One project, chosen by ?id= in the address. */
+export function ProjectClient() {
+  const { id: userId } = useUser();
+  const id = useSearchParams().get("id");
+  const list = useProjects(userId);
+  const project = list.projects.find((p) => p.id === id);
+
+  // A project made a moment ago isn't in the saved list yet, so look once more
+  // before saying it doesn't exist.
+  const [lookedFor, setLookedFor] = useState<string | null>(null);
+  const looking = !project && list.status === "ready" && lookedFor !== id;
+  const { mutate } = list;
+  useEffect(() => {
+    if (looking) void mutate().then(() => setLookedFor(id));
+  }, [looking, mutate, id]);
+
+  if (project) return <ProjectView key={project.id} project={project} userId={userId} />;
+  return (
+    <div className="mx-auto w-full max-w-[1200px] px-margin-mobile py-md md:px-margin-desktop">
+      <LoadState of={[looking ? { ...list, status: "loading" } : list]}>
+        <Empty>This project isn&apos;t here. It may have been deleted.</Empty>
+      </LoadState>
+    </div>
+  );
+}
+
+function ProjectView({ project, userId }: { project: Project; userId: string }) {
   const [view, setView] = useState<ViewMode>("kanban");
   const [tab, setTab] = useState<"tasks" | "notes">("tasks");
-  const { tasks } = useProjectTasks(userId, project.id, initialTasks);
-  const listKey = `projectTasks:${userId}:${project.id}`;
-  const [selectedTask, setSelectedTask] = useState<Task | null>(null);
+  const taskList = useProjectTasks(userId, project.id);
+  const { tasks } = taskList;
+  const [openTask, setSelectedTask] = useState<Task | null>(null);
+  // The row in the list may have been refreshed since it was tapped.
+  const selectedTask = openTask && (tasks.find((t) => t.id === openTask.id) ?? openTask);
   const supabase = createClient();
   const router = useRouter();
 
@@ -65,7 +89,7 @@ export function ProjectClient({ project, userId, initialTasks }: ProjectClientPr
     const newStatus = destination.droppableId;
     const task = tasks.find((t) => t.id === draggableId);
     if (!task || task.status === newStatus) return;
-    await updateTask(userId, task, { status: newStatus }, listKey);
+    await updateTask(userId, task, { status: newStatus });
   }
 
   function openAddDialog(status: string) {
@@ -100,7 +124,6 @@ export function ProjectClient({ project, userId, initialTasks }: ProjectClientPr
     setSaving(false);
     if (!res.ok) return;
     setEditOpen(false);
-    router.refresh();
   }
 
   async function confirmDeleteProject() {
@@ -191,7 +214,7 @@ export function ProjectClient({ project, userId, initialTasks }: ProjectClientPr
 
       {/* Tasks Tab */}
       {tab === "tasks" && (
-        <>
+        <LoadState of={[taskList]}>
           {/* Kanban View */}
           {view === "kanban" && (
             <DragDropContext onDragEnd={handleDragEnd}>
@@ -322,20 +345,20 @@ export function ProjectClient({ project, userId, initialTasks }: ProjectClientPr
               task={selectedTask}
               projectName={project.title}
               onUpdate={async (field, value) => {
-                const updated = await updateTask(userId, selectedTask, { [field]: value } as TaskPatch, listKey);
+                const updated = await updateTask(userId, selectedTask, { [field]: value } as TaskPatch);
                 if (updated) setSelectedTask(updated);
               }}
               onDelete={async () => {
-                if (await deleteTask(userId, selectedTask, listKey)) setSelectedTask(null);
+                if (await deleteTask(userId, selectedTask)) setSelectedTask(null);
               }}
             />
           )}
-        </>
+        </LoadState>
       )}
 
       {/* Notes Tab */}
       {tab === "notes" && (
-        <ProjectNotes projectId={project.id} initialNotes={project.notes ?? "[]"} />
+        <ProjectNotes userId={userId} projectId={project.id} notes={project.notes} />
       )}
 
       {/* Add Task Dialog */}

@@ -9,26 +9,22 @@ import { getPriorityColor } from "@/lib/priorityColors";
 import { getProjectName } from "@/lib/getProjectName";
 import { OverdueDot } from "@/components/shared/OverdueDot";
 import { TaskDetailSheet } from "@/components/shared/TaskDetailSheet";
+import { LoadState } from "@/components/retro";
 import { useTasks, useProjects, type Task } from "@/lib/queries";
-
-interface Project {
-  id: string;
-  title: string;
-}
-
-interface TasksListClientProps {
-  userId: string;
-  initialTasks: Task[];
-  initialProjects: Project[];
-}
+import { useUser } from "@/lib/session";
 
 type StatusFilter = "all" | "todo" | "in_progress" | "done";
 type PriorityFilter = "all" | "high" | "medium" | "low";
 
-export function TasksListClient({ userId, initialTasks, initialProjects }: TasksListClientProps) {
-  const { tasks } = useTasks(userId, initialTasks);
-  const { projects } = useProjects(userId, initialProjects);
-  const [selectedTask, setSelectedTask] = useState<Task | null>(null);
+export function TasksListClient() {
+  const { id: userId } = useUser();
+  const taskList = useTasks(userId);
+  const projectList = useProjects(userId);
+  const { tasks } = taskList;
+  const { projects } = projectList;
+  const [openTask, setSelectedTask] = useState<Task | null>(null);
+  // The row in the list may have been refreshed since it was tapped.
+  const selectedTask = openTask && (tasks.find((t) => t.id === openTask.id) ?? openTask);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>("all");
   const [addOpen, setAddOpen] = useState(false);
@@ -87,7 +83,9 @@ export function TasksListClient({ userId, initialTasks, initialProjects }: Tasks
             All Tasks
           </h2>
           <p className="font-body-md text-body-md text-muted-foreground">
-            {tasks.length} task{tasks.length !== 1 ? "s" : ""} across {projects.length} project{projects.length !== 1 ? "s" : ""}
+            {taskList.status === "ready" && projectList.status === "ready"
+              ? `${tasks.length} task${tasks.length !== 1 ? "s" : ""} across ${projects.length} project${projects.length !== 1 ? "s" : ""}`
+              : "All of them, by date or project"}
           </p>
         </div>
         <button
@@ -134,6 +132,7 @@ export function TasksListClient({ userId, initialTasks, initialProjects }: Tasks
       </div>
 
       {/* Task List */}
+      <LoadState of={[taskList]}>
       {sorted.length === 0 ? (
         <div className="surface-1 rounded-lg p-lg text-center">
           <p className="text-muted-foreground font-body-md text-body-md">
@@ -182,6 +181,7 @@ export function TasksListClient({ userId, initialTasks, initialProjects }: Tasks
           })}
         </div>
       )}
+      </LoadState>
 
       {/* Task Detail Sheet */}
       {selectedTask && (

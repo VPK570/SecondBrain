@@ -1,5 +1,6 @@
 "use client";
 
+import { apiFetch } from "@/lib/api";
 import type { AiParseResult } from "./schema";
 
 export interface AiParseResponse extends AiParseResult {
@@ -16,7 +17,7 @@ function localNow() {
 export async function requestAiParse(input: { text?: string; audio?: string; mimeType?: string }): Promise<AiParseResponse> {
   let res: Response;
   try {
-    res = await fetch("/api/ai/parse", {
+    res = await apiFetch("/api/ai/parse", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...input, tzOffsetMinutes: new Date().getTimezoneOffset(), localNow: localNow() }),

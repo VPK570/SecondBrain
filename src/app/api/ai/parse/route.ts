@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { describeDbError } from "@/lib/dbError";
 import { createClient } from "@/lib/supabase/server";
 import { parseWithGemini } from "@/lib/ai/gemini";
 import { localNowString, validateRequest } from "@/lib/ai/schema";
@@ -24,7 +25,7 @@ export async function POST(request: NextRequest) {
 
   const { data: used, error: quotaError } = await supabase.rpc("consume_ai_quota", { p_limit: DAILY_LIMIT });
   if (quotaError) {
-    return NextResponse.json({ error: `Usage check failed: ${quotaError.message}` }, { status: 500 });
+    return NextResponse.json({ error: `Usage check failed: ${describeDbError(quotaError)}` }, { status: 500 });
   }
   if (used === -1) {
     return NextResponse.json({ error: `Daily AI limit of ${DAILY_LIMIT} reached. Try again tomorrow.` }, { status: 429 });

@@ -11,11 +11,12 @@ const BlockNoteEditor = dynamic(() => import("./shared/BlockNoteEditor"), {
 });
 
 interface ProjectNotesProps {
+  userId: string;
   projectId: string;
-  initialNotes: string;
+  notes: unknown;
 }
 
-export function ProjectNotes({ projectId, initialNotes }: ProjectNotesProps) {
+export function ProjectNotes({ userId, projectId, notes }: ProjectNotesProps) {
   const [saving, setSaving] = useState(false);
   const supabase = createClient();
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -27,12 +28,13 @@ export function ProjectNotes({ projectId, initialNotes }: ProjectNotesProps) {
         setSaving(true);
         await runMutation({
           request: () => supabase.from("projects").update({ notes: JSON.parse(content) }).eq("id", projectId).select("id"),
+          revalidateKeys: [`projects:${userId}`],
           errorMsg: "Couldn't save notes",
         });
         setSaving(false);
       }, 1000);
     },
-    [projectId, supabase]
+    [projectId, supabase, userId]
   );
 
   return (
@@ -42,7 +44,7 @@ export function ProjectNotes({ projectId, initialNotes }: ProjectNotesProps) {
           Saving...
         </div>
       )}
-      <BlockNoteEditor initialContent={initialNotes} onChange={save} />
+      <BlockNoteEditor initialContent={notes} onChange={save} />
     </div>
   );
 }

@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { Bell, Loader2 } from "lucide-react";
+import { apiFetch } from "@/lib/api";
+import { useUser } from "@/lib/session";
 import { createClient } from "@/lib/supabase/client";
 import { toast } from "@/lib/toast";
 import { currentSubscription, disablePush, enablePush, needsHomeScreenInstall, pushSupported } from "@/lib/push/client";
@@ -28,6 +30,7 @@ const LEAD_OPTIONS = [0, 5, 10, 15, 30, 60, 120];
 const hhmm = (v: string | null) => (v ? v.slice(0, 5) : "");
 
 export function NotificationSettings() {
+  const user = useUser();
   const supabase = createClient();
   const [supported, setSupported] = useState(true);
   const [iosHint, setIosHint] = useState(false);
@@ -68,7 +71,7 @@ export function NotificationSettings() {
 
   async function sendTest() {
     setBusy(true);
-    const res = await fetch("/api/push/test", { method: "POST" }).catch(() => null);
+    const res = await apiFetch("/api/push/test", { method: "POST" }).catch(() => null);
     setBusy(false);
     if (!res?.ok) {
       const body = res ? await res.json().catch(() => ({})) : {};
@@ -79,8 +82,6 @@ export function NotificationSettings() {
   async function save(patch: Partial<Prefs>) {
     const previous = prefs;
     setPrefs({ ...prefs, ...patch });
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return;
     const { data, error } = await supabase
       .from("user_settings")
       .upsert({ user_id: user.id, ...patch }, { onConflict: "user_id" })

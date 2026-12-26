@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { isNative, nativeRedirectUrl, signInWithGoogleNative } from "@/lib/native";
 import { createClient } from "@/lib/supabase/client";
 
 export default function LoginForm() {
@@ -15,16 +16,27 @@ export default function LoginForm() {
 
   useEffect(() => {
     const err = searchParams.get("error");
-    if (err) setError("Authentication failed. Please try again.");
+    // The phone app puts its own message in the address. On the website anyone
+    // can write that address, so its text is never shown.
+    if (err) setError(isNative() ? err : "Authentication failed. Please try again.");
 
-    supabase.auth.getUser().then(({ data: { user } }) => {
-      if (user) router.replace("/");
+    // The same check SessionGate makes, so the two can't send you back and forth.
+    supabase.auth.getSession().then(({ data }) => {
+      if (data.session) router.replace("/");
     });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function handleGoogleLogin() {
     setLoading(true);
+    setError("");
+    if (isNative()) {
+      const { error } = await signInWithGoogleNative();
+      setLoading(false);
+      if (error) setError(error);
+      else router.replace("/");
+      return;
+    }
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: {
@@ -47,7 +59,7 @@ export default function LoginForm() {
     const { error } = await supabase.auth.signInWithOtp({
       email,
       options: {
-        emailRedirectTo: `${window.location.origin}/auth/callback`,
+        emailRedirectTo: isNative() ? nativeRedirectUrl() : `${window.location.origin}/auth/callback`,
       },
     });
 

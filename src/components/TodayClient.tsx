@@ -4,24 +4,15 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Check, Clock, Inbox, Sparkles } from "lucide-react";
 import { useTasks, useInboxItems, type Task } from "@/lib/queries";
-import { useHabits, useHabitLogs, type Habit, type HabitLog } from "@/lib/habitQueries";
+import { useHabits, useHabitLogs, type Habit } from "@/lib/habitQueries";
+import { dayKey, dueDayKey } from "@/lib/dates";
+import { useUser } from "@/lib/session";
+import { LoadState } from "@/components/retro";
 import { TaskDetailSheet } from "@/components/shared/TaskDetailSheet";
 import { updateTask, deleteTask, type TaskPatch } from "@/lib/taskActions";
 import { toggleHabitForDay } from "@/lib/habitActions";
 import { ScheduleStrip } from "@/components/today/ScheduleStrip";
 import { BriefCard } from "@/components/today/BriefCard";
-
-interface TodayClientProps {
-  userId: string;
-  userName: string;
-  initialTasks: Task[];
-  initialHabits: Habit[];
-  initialLogs: HabitLog[];
-}
-
-function localDateStr(date = new Date()): string {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-}
 
 function greeting(): string {
   const hour = new Date().getHours();
@@ -30,18 +21,20 @@ function greeting(): string {
   return "Good evening";
 }
 
-export function TodayClient({
-  userId,
-  userName,
-  initialTasks,
-  initialHabits,
-  initialLogs,
-}: TodayClientProps) {
-  const { tasks } = useTasks(userId, initialTasks);
-  const { habits } = useHabits(userId, initialHabits);
-  const { logs } = useHabitLogs(userId, initialLogs);
-  const { items } = useInboxItems(userId);
-  const [selectedTask, setSelectedTask] = useState<Task | null>(null);
+export function TodayClient() {
+  const { id: userId, name } = useUser();
+  const userName = name.split(" ")[0];
+  const taskList = useTasks(userId);
+  const habitList = useHabits(userId);
+  const logList = useHabitLogs(userId);
+  const inbox = useInboxItems(userId);
+  const { tasks } = taskList;
+  const { habits } = habitList;
+  const { logs } = logList;
+  const { items } = inbox;
+  const [openTask, setSelectedTask] = useState<Task | null>(null);
+  // The row in the list may have been refreshed since it was tapped.
+  const selectedTask = openTask && (tasks.find((t) => t.id === openTask.id) ?? openTask);
 
   // Notification taps open /today?task=<id>: show that task, then clean the URL.
   useEffect(() => {
@@ -50,22 +43,23 @@ export function TodayClient({
     const target = tasks.find((t) => t.id === taskId);
     if (!target) return;
     setSelectedTask(target);
-    window.history.replaceState(null, "", "/today");
+    window.history.replaceState(null, "", window.location.pathname);
   }, [tasks]);
 
-  const today = localDateStr();
+  const today = dayKey(new Date());
   const inboxCount = items.filter((item) => item.state === "inbox").length;
 
   const focusTasks = useMemo(() => {
     const activeToday = tasks.filter(
       (task) =>
         task.status !== "done" &&
-        (task.due_date?.startsWith(today) || task.scheduled_for?.startsWith(today))
+        ((task.due_date && dueDayKey(task.due_date) === today) || task.scheduled_for?.startsWith(today))
     );
     const doneToday = tasks.filter(
       (task) =>
         task.status === "done" &&
-        task.completed_at?.startsWith(today)
+        task.completed_at &&
+        dayKey(new Date(task.completed_at)) === today
     );
     if (activeToday.length > 0) return [...activeToday, ...doneToday].slice(0, 4);
     return tasks.filter((task) => task.status !== "done").slice(0, 3);
@@ -139,6 +133,7 @@ export function TodayClient({
           </Link>
         </div>
 
+        <LoadState of={[taskList]}>
         {focusTasks.length === 0 ? (
           <div className="flex items-center gap-3 rounded-xl bg-surface-container p-md text-on-surface-variant">
             <Sparkles className="h-5 w-5 text-primary" />
@@ -213,6 +208,7 @@ export function TodayClient({
             );
           })
         )}
+        </LoadState>
       </section>
 
       <section className="flex flex-col gap-sm">
@@ -225,6 +221,7 @@ export function TodayClient({
           </Link>
         </div>
 
+        <LoadState of={[habitList, logList]}>
         {habits.length === 0 ? (
           <Link
             href="/habits"
@@ -277,8 +274,10 @@ export function TodayClient({
             })}
           </div>
         )}
+        </LoadState>
       </section>
 
+      <LoadState of={[inbox]} rows={1}>
       <section className="relative overflow-hidden rounded-xl bg-surface-container p-md shadow-sm">
         <div className="flex items-start justify-between gap-sm">
           <div className="flex min-w-0 items-start gap-sm">
@@ -304,7 +303,7 @@ export function TodayClient({
         </div>
         <div className="mt-md flex items-center justify-between pt-2">
           <Link
-            href="/"
+            href="/inbox"
             className="inline-flex items-center gap-1.5 rounded-lg bg-primary-container px-3 py-1.5 font-label-md text-label-md font-semibold text-on-primary-container transition-all hover:bg-primary active:scale-95"
           >
             Process Inbox
@@ -312,6 +311,7 @@ export function TodayClient({
           </Link>
         </div>
       </section>
+      </LoadState>
 
       {selectedTask && (
         <TaskDetailSheet

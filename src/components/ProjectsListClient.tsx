@@ -17,15 +17,11 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import { runMutation } from "@/lib/mutate";
 import { updateTask } from "@/lib/taskActions";
+import { LoadState } from "@/components/retro";
 import { useProjects, useTasks, type Project, type Task } from "@/lib/queries";
+import { useUser } from "@/lib/session";
 import { formatDue } from "@/lib/formatDue";
-import { parseLocalDate } from "@/lib/parseLocalDate";
-
-interface ProjectsListClientProps {
-  userId: string;
-  initialProjects: Project[];
-  initialTasks: Task[];
-}
+import { dueDay } from "@/lib/dates";
 
 type Tab = "projects" | "upcoming";
 
@@ -40,9 +36,13 @@ function statusLabel(status?: string) {
   return { label: "Active", className: "bg-primary-container/25 text-primary" };
 }
 
-export function ProjectsListClient({ userId, initialProjects, initialTasks }: ProjectsListClientProps) {
-  const { projects } = useProjects(userId, initialProjects);
-  const { tasks } = useTasks(userId, initialTasks);
+export function ProjectsListClient() {
+  const { id: userId } = useUser();
+  const projectList = useProjects(userId);
+  const taskList = useTasks(userId);
+  const { projects } = projectList;
+  const { tasks } = taskList;
+  const ready = projectList.status === "ready" && taskList.status === "ready";
   const router = useRouter();
   const supabase = createClient();
 
@@ -67,7 +67,7 @@ export function ProjectsListClient({ userId, initialProjects, initialTasks }: Pr
     return tasks
       .filter((task) => task.status !== "done" && task.due_date)
       .filter((task) => {
-        const due = parseLocalDate(task.due_date!.split("T")[0]);
+        const due = dueDay(task.due_date!);
         return due >= today && due <= cutoff;
       })
       .sort((a, b) => (a.due_date! < b.due_date! ? -1 : 1));
@@ -107,7 +107,7 @@ export function ProjectsListClient({ userId, initialProjects, initialTasks }: Pr
     if (res.ok && res.data) {
       setNewTitle("");
       setCreateOpen(false);
-      router.push(`/projects/${res.data.id}`);
+      router.push(`/project?id=${res.data.id}`);
     }
   }
 
@@ -161,7 +161,7 @@ export function ProjectsListClient({ userId, initialProjects, initialTasks }: Pr
             }`}
           >
             <Folder className="h-[18px] w-[18px]" />
-            <span className="font-headline-sm text-headline-sm">Projects ({projects.length})</span>
+            <span className="font-headline-sm text-headline-sm">Projects{ready && ` (${projects.length})`}</span>
           </button>
           <button
             type="button"
@@ -175,11 +175,12 @@ export function ProjectsListClient({ userId, initialProjects, initialTasks }: Pr
             }`}
           >
             <CalendarDays className="h-[18px] w-[18px]" />
-            <span className="font-headline-sm text-headline-sm">Upcoming ({upcoming.length})</span>
+            <span className="font-headline-sm text-headline-sm">Upcoming{ready && ` (${upcoming.length})`}</span>
           </button>
         </div>
       </section>
 
+      <LoadState of={[projectList, taskList]}>
       {tab === "projects" ? (
         <section className="flex flex-col gap-md">
           {projects.length === 0 ? (
@@ -205,7 +206,7 @@ export function ProjectsListClient({ userId, initialProjects, initialTasks }: Pr
                 <article
                   key={project.id}
                   className="flex cursor-pointer flex-col gap-3 rounded-xl bg-surface-container p-md shadow-md transition-colors hover:bg-surface-container-high"
-                  onClick={() => router.push(`/projects/${project.id}`)}
+                  onClick={() => router.push(`/project?id=${project.id}`)}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex min-w-0 flex-col">
@@ -325,6 +326,7 @@ export function ProjectsListClient({ userId, initialProjects, initialTasks }: Pr
           )}
         </section>
       )}
+      </LoadState>
 
       {createOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center px-md">

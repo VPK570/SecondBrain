@@ -15,18 +15,15 @@ import {
   StickyNote,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { LoadState } from "@/components/retro";
 import { useInboxItems, type InboxItem } from "@/lib/queries";
+import { useUser } from "@/lib/session";
 import { timeAgo } from "@/lib/timeAgo";
 import { runMutation } from "@/lib/mutate";
 import { createTask } from "@/lib/taskActions";
 import { requestAiParse } from "@/lib/ai/client";
 import { applyAiResult, summarize } from "@/lib/ai/apply";
 import { toast } from "@/lib/toast";
-
-interface InboxClientProps {
-  userId: string;
-  initialItems: InboxItem[];
-}
 
 type Filter = "all" | "task" | "note";
 
@@ -42,9 +39,11 @@ function typeMeta(type: InboxItem["suggested_type"]) {
   return { icon: StickyNote, color: "text-primary", dot: "bg-primary" };
 }
 
-export function InboxClient({ userId, initialItems }: InboxClientProps) {
+export function InboxClient() {
+  const { id: userId } = useUser();
   const supabase = createClient();
-  const { items } = useInboxItems(userId, initialItems);
+  const inbox = useInboxItems(userId);
+  const { items } = inbox;
   const [filter, setFilter] = useState<Filter>("all");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [bulkProgress, setBulkProgress] = useState<{ done: number; total: number } | null>(null);
@@ -156,7 +155,7 @@ export function InboxClient({ userId, initialItems }: InboxClientProps) {
             Inbox
           </h1>
           <span className="rounded-full bg-surface-container-high px-2.5 py-0.5 font-label-md text-label-md font-medium tracking-wide text-primary">
-            {inboxItems.length}
+            {inbox.status === "ready" ? inboxItems.length : "…"}
           </span>
         </div>
         <p className="font-body-md text-body-md text-on-surface-variant">
@@ -211,6 +210,7 @@ export function InboxClient({ userId, initialItems }: InboxClientProps) {
         })}
       </div>
 
+      <LoadState of={[inbox]}>
       {visibleItems.length === 0 ? (
         <div className="flex flex-col items-center gap-sm rounded-xl border border-outline-variant/60 bg-surface-container-low px-md py-xl text-center">
           <div className="flex h-14 w-14 items-center justify-center rounded-full bg-primary-container/15 text-primary">
@@ -298,6 +298,7 @@ export function InboxClient({ userId, initialItems }: InboxClientProps) {
           })}
         </div>
       )}
+      </LoadState>
 
       <Link
         href="/today"

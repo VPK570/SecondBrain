@@ -1,20 +1,19 @@
 "use client";
 
 import { useMemo } from "react";
-import { useTasks, useProjects, useInboxItems, type InboxItem } from "@/lib/queries";
+import { LoadState } from "@/components/retro";
+import { useTasks, useProjects, useInboxItems } from "@/lib/queries";
+import { useUser } from "@/lib/session";
 import { buildWeeklyDayCounts } from "@/lib/weeklyCounts";
 
-interface AnalyticsClientProps {
-  userId: string;
-  initialTasks: { id: string; status: string; created_at: string }[];
-  initialProjects: { id: string }[];
-  initialInbox: InboxItem[];
-}
-
-export function AnalyticsClient({ userId, initialTasks, initialProjects, initialInbox }: AnalyticsClientProps) {
-  const { tasks } = useTasks(userId, initialTasks as never);
-  const { projects } = useProjects(userId, initialProjects as never);
-  const { items } = useInboxItems(userId, initialInbox);
+export function AnalyticsClient() {
+  const { id: userId } = useUser();
+  const taskList = useTasks(userId);
+  const projectList = useProjects(userId);
+  const inbox = useInboxItems(userId);
+  const { tasks } = taskList;
+  const { projects } = projectList;
+  const { items } = inbox;
 
   const { completedCount, activeCount, weeklyCompleted, weeklyActive } = useMemo(() => {
     const now = new Date();
@@ -63,6 +62,7 @@ export function AnalyticsClient({ userId, initialTasks, initialProjects, initial
         </p>
       </div>
 
+      <LoadState of={[taskList, projectList, inbox]}>
       {/* Stats Grid */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-gutter mb-lg">
         {stats.map((stat) => (
@@ -128,6 +128,7 @@ export function AnalyticsClient({ userId, initialTasks, initialProjects, initial
           </div>
         </div>
       </div>
+      </LoadState>
     </div>
   );
 }

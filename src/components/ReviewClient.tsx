@@ -2,15 +2,13 @@
 
 import { useMemo, useState } from "react";
 import { AlertTriangle, Check, X, Folder, ChevronDown, Pencil, CalendarDays } from "lucide-react";
+import { LoadState } from "@/components/retro";
 import { useProjects, useTasks, type Task } from "@/lib/queries";
+import { dueDayKey } from "@/lib/dates";
+import { useUser } from "@/lib/session";
 import { deleteTask, updateTask } from "@/lib/taskActions";
 import { formatDueChip } from "@/lib/parseQuickAdd";
 import { isAllDayValue } from "@/lib/recurrence";
-
-interface ReviewClientProps {
-  userId: string;
-  items: Task[];
-}
 
 function dueLabel(due: string | null) {
   if (!due) return null;
@@ -18,19 +16,17 @@ function dueLabel(due: string | null) {
   return formatDueChip({ dueDate: allDay ? due.slice(0, 10) : due, hasTime: !allDay });
 }
 
-export function ReviewClient({ userId, items }: ReviewClientProps) {
-  const { tasks, isLoading } = useTasks(userId);
+export function ReviewClient() {
+  const { id: userId } = useUser();
+  const taskList = useTasks(userId);
+  const { tasks } = taskList;
   const { projects } = useProjects(userId);
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState("");
   const [editDue, setEditDue] = useState("");
 
-  // Live list from the shared task cache; server-rendered items until it loads.
-  const itemList = useMemo(() => {
-    const source = isLoading && tasks.length === 0 ? items : tasks;
-    return source.filter((t) => t.is_unsure && t.status !== "done");
-  }, [tasks, items, isLoading]);
+  const itemList = useMemo(() => tasks.filter((t) => t.is_unsure && t.status !== "done"), [tasks]);
 
   function handleAccept(task: Task) {
     return updateTask(userId, task, { is_unsure: false });
@@ -48,14 +44,16 @@ export function ReviewClient({ userId, items }: ReviewClientProps) {
   function startEdit(task: Task) {
     setEditingId(task.id);
     setEditTitle(task.title);
-    setEditDue(task.due_date ? task.due_date.slice(0, 10) : "");
+    setEditDue(task.due_date ? dueDayKey(task.due_date) : "");
   }
 
   async function saveEdit(task: Task) {
     if (!editTitle.trim()) return;
+    // Only when the day was changed: writing it back would drop the time.
+    const dueChanged = editDue !== (task.due_date ? dueDayKey(task.due_date) : "");
     const ok = await updateTask(userId, task, {
       title: editTitle.trim(),
-      due_date: editDue || null,
+      ...(dueChanged ? { due_date: editDue || null } : {}),
       is_unsure: false,
     });
     if (ok) setEditingId(null);
@@ -80,6 +78,7 @@ export function ReviewClient({ userId, items }: ReviewClientProps) {
       </div>
 
       {/* Items */}
+      <LoadState of={[taskList]}>
       {itemList.length === 0 ? (
         <div className="surface-1 rounded-lg p-lg text-center">
           <p className="text-muted-foreground font-body-md text-body-md">
@@ -218,6 +217,7 @@ export function ReviewClient({ userId, items }: ReviewClientProps) {
           ))}
         </div>
       )}
+      </LoadState>
     </div>
   );
 }

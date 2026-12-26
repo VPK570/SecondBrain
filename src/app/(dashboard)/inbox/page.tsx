@@ -1,5 +1,5 @@
-import { redirect } from "next/navigation";
+import { InboxClient } from "@/components/InboxClient";
 
-export default function LegacyInboxPage() {
-  redirect("/");
+export default function InboxPage() {
+  return <InboxClient />;
 }

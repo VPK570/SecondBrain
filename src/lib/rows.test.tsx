@@ -1,0 +1,242 @@
+import { Storage } from "happy-dom";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { SWRConfig } from "swr";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const auth = vi.hoisted(() => ({
+  session: { user: { id: "u1" } } as { user: { id: string } } | null,
+  error: null as { name: string; status?: number } | null,
+}));
+vi.mock("@/lib/supabase/client", () => ({
+  createClient: () => ({
+    auth: { getSession: async () => ({ data: { session: auth.session }, error: auth.error }) },
+  }),
+}));
+
+import { runMutation } from "./mutate";
+import { fetchRows, loadPages, rowsView, useRows, type LoadResult, type RowsState } from "./rows";
+import { clearSavedRows, readSavedRows, savedRowsEpoch, writeSavedRows } from "./savedRows";
+
+// Newer Node versions have an empty localStorage of their own that hides happy-dom's.
+vi.stubGlobal("localStorage", new Storage());
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+type Row = { id: string };
+const ok = (...ids: string[]): LoadResult<Row> => ({ data: ids.map((id) => ({ id })), error: null });
+const MISSING = { code: "42703", message: "column tasks.recurrence_rule does not exist" };
+const NOT_GRANTED = { code: "42501", message: "permission denied for table tasks" };
+
+beforeEach(() => {
+  localStorage.clear();
+  clearSavedRows();
+  auth.session = { user: { id: "u1" } };
+  auth.error = null;
+});
+
+describe("saved rows", () => {
+  it("come back, and are the same array each time", () => {
+    writeSavedRows("tasks:u1", [{ id: "1" }]);
+    expect(localStorage.getItem("sb-data:v1:tasks:u1")).toBe('[{"id":"1"}]');
+    expect(readSavedRows("tasks:u1")).toEqual([{ id: "1" }]);
+    expect(readSavedRows("tasks:u1")).toBe(readSavedRows("tasks:u1"));
+    expect(readSavedRows("tasks:u2")).toBeUndefined();
+  });
+
+  it("clear removes only saved rows, and stops loads that began before it", () => {
+    writeSavedRows("tasks:u1", [{ id: "1" }]);
+    localStorage.setItem("sb-theme", "dark");
+    const before = savedRowsEpoch();
+    clearSavedRows();
+    writeSavedRows("tasks:u1", [{ id: "1" }], before);
+    expect(readSavedRows("tasks:u1")).toBeUndefined();
+    expect(localStorage.getItem("sb-theme")).toBe("dark");
+  });
+
+  it("survive a full disk and damaged text", () => {
+    const full = new Storage();
+    full.setItem = () => {
+      throw new DOMException("full", "QuotaExceededError");
+    };
+    const working = localStorage;
+    vi.stubGlobal("localStorage", full);
+    expect(() => writeSavedRows("tasks:u1", [{ id: "1" }])).not.toThrow();
+    vi.stubGlobal("localStorage", working);
+    localStorage.setItem("sb-data:v1:tasks:u1", "[{");
+    expect(readSavedRows("tasks:u1")).toBeUndefined();
+  });
+});
+
+describe("fetchRows", () => {
+  it("returns and saves the rows", async () => {
+    await expect(fetchRows("k", async () => ok("1"))).resolves.toEqual([{ id: "1" }]);
+    expect(readSavedRows("k")).toEqual([{ id: "1" }]);
+  });
+
+  it("throws on an error and leaves the saved rows alone", async () => {
+    writeSavedRows("k", [{ id: "old" }]);
+    await expect(fetchRows("k", async () => ({ data: null, error: MISSING }))).rejects.toMatchObject({
+      kind: "needs-migration",
+      migration: "011_recurrence.sql",
+    });
+    expect(readSavedRows("k")).toEqual([{ id: "old" }]);
+  });
+
+  it("treats no data without an error as a failure", async () => {
+    await expect(fetchRows("k", async () => ({ data: null, error: null }))).rejects.toMatchObject({ kind: "unknown" });
+  });
+
+  it("believes an empty list only when someone is signed in", async () => {
+    await expect(fetchRows("k", async () => ok())).resolves.toEqual([]);
+    clearSavedRows();
+    auth.session = null;
+    await expect(fetchRows("k", async () => ok())).rejects.toMatchObject({ kind: "signed-out" });
+    auth.error = { name: "AuthRetryableFetchError", status: 0 };
+    await expect(fetchRows("k", async () => ok())).rejects.toMatchObject({ kind: "offline" });
+    expect(readSavedRows("k")).toBeUndefined();
+  });
+
+  it("asks for the grants only when someone is signed in", async () => {
+    const refused = async () => ({ data: null, error: NOT_GRANTED });
+    await expect(fetchRows("k", refused)).rejects.toMatchObject({ migration: "019_grants.sql" });
+    auth.session = null;
+    await expect(fetchRows("k", refused)).rejects.toMatchObject({ kind: "signed-out" });
+  });
+
+  it("does not save rows that arrive after signing out", async () => {
+    await fetchRows("k", async () => {
+      clearSavedRows();
+      return ok("1");
+    });
+    expect(readSavedRows("k")).toBeUndefined();
+  });
+});
+
+describe("loadPages", () => {
+  const all = Array.from({ length: 2300 }, (_, i) => ({ id: String(i) }));
+
+  it("keeps going past the 1000-row limit", async () => {
+    const ranges: number[][] = [];
+    const res = await loadPages<Row>(async (from, to) => {
+      ranges.push([from, to]);
+      return { data: all.slice(from, to + 1), error: null };
+    });
+    expect(res.data).toHaveLength(2300);
+    expect(ranges).toEqual([[0, 999], [1000, 1999], [2000, 2999]]);
+  });
+
+  it("drops a row that comes twice", async () => {
+    const pages = [all.slice(0, 1000), all.slice(999, 1100)];
+    const res = await loadPages<Row>(async (from) => ({ data: pages[from / 1000], error: null }));
+    expect(res.data).toHaveLength(1100);
+  });
+
+  it("fails as a whole when any page fails", async () => {
+    const res = await loadPages<Row>(async (from) => (from === 0 ? { data: all.slice(0, 1000), error: null } : { data: null, error: MISSING }));
+    expect(res).toEqual({ data: null, error: MISSING });
+  });
+});
+
+describe("rowsView", () => {
+  const error = { kind: "offline" as const, message: "" };
+  it("never shows a failed load as an empty list", () => {
+    expect(rowsView(undefined, undefined, undefined).status).toBe("loading");
+    expect(rowsView(undefined, undefined, error)).toMatchObject({ status: "error", rows: [], stale: false });
+    expect(rowsView(undefined, [1], error)).toMatchObject({ status: "ready", rows: [1], stale: true, error });
+    expect(rowsView([2], [1], undefined)).toMatchObject({ status: "ready", rows: [2], stale: false, error: null });
+  });
+});
+
+describe("useRows", () => {
+  let root: Root;
+  let box: HTMLElement;
+  let latest: RowsState<Row>;
+
+  function Probe({ id, load }: { id: string; load: () => Promise<LoadResult<Row>> }) {
+    latest = useRows<Row>(id, load);
+    return null;
+  }
+  async function show(id: string, load: () => Promise<LoadResult<Row>>) {
+    // The same options the app sets, keepPreviousData included.
+    await act(async () => root.render(<SWRConfig value={{ keepPreviousData: true, dedupingInterval: 0 }}><Probe id={id} load={load} /></SWRConfig>));
+  }
+  const ids = () => latest.rows.map((r) => r.id);
+
+  beforeEach(() => {
+    box = document.createElement("div");
+    root = createRoot(box);
+  });
+  afterEach(async () => {
+    await act(async () => root.unmount());
+  });
+
+  it("shows saved rows first, then the fresh ones", async () => {
+    writeSavedRows("tasks:first", [{ id: "saved" }]);
+    let answer: (r: LoadResult<Row>) => void = () => {};
+    await show("tasks:first", () => new Promise((resolve) => (answer = resolve)));
+    expect(latest).toMatchObject({ status: "ready", stale: false });
+    expect(ids()).toEqual(["saved"]);
+    await act(async () => answer(ok("fresh")));
+    expect(ids()).toEqual(["fresh"]);
+  });
+
+  it("keeps saved rows and says why when the refresh fails, then recovers on retry", async () => {
+    writeSavedRows("tasks:stale", [{ id: "saved" }]);
+    let broken = true;
+    await show("tasks:stale", async () => (broken ? { data: null, error: MISSING } : ok("fresh")));
+    expect(latest).toMatchObject({ status: "ready", stale: true, error: { kind: "needs-migration" } });
+    expect(ids()).toEqual(["saved"]);
+    broken = false;
+    await act(async () => latest.retry());
+    expect(latest).toMatchObject({ status: "ready", stale: false, error: null });
+    expect(ids()).toEqual(["fresh"]);
+  });
+
+  it("reports an error, not an empty list, when nothing is saved", async () => {
+    await show("tasks:none", async () => ({ data: null, error: MISSING }));
+    expect(latest).toMatchObject({ status: "error", rows: [] });
+  });
+
+  it("does not show one user's rows to the next", async () => {
+    await show("tasks:one", async () => ok("private"));
+    expect(ids()).toEqual(["private"]);
+    await show("tasks:two", () => new Promise(() => {}));
+    expect(latest.status).toBe("loading");
+    expect(ids()).toEqual([]);
+  });
+
+  it("changes the saved list on screen while the first load is still running", async () => {
+    writeSavedRows("tasks:busy", [{ id: "1" }, { id: "2" }]);
+    let loads = 0;
+    await show("tasks:busy", () => (++loads === 1 ? new Promise(() => {}) : Promise.resolve(ok("2"))));
+    let finish: (r: { data: Row[]; error: null }) => void = () => {};
+    let done: Promise<unknown> = Promise.resolve();
+    await act(async () => {
+      done = runMutation<Row[], Row[]>({
+        key: "tasks:busy",
+        optimistic: (list) => (list ?? []).filter((r) => r.id !== "1"),
+        request: () => new Promise((resolve) => (finish = resolve)),
+      });
+    });
+    expect(ids()).toEqual(["2"]);
+    await act(async () => {
+      finish({ data: [{ id: "1" }], error: null });
+      await done;
+    });
+    expect(ids()).toEqual(["2"]);
+  });
+
+  it("puts the saved list back when that change is refused", async () => {
+    writeSavedRows("tasks:refused", [{ id: "1" }]);
+    await show("tasks:refused", () => new Promise(() => {}));
+    await act(async () => {
+      await runMutation<Row[]>({
+        key: "tasks:refused",
+        optimistic: () => [],
+        request: async () => ({ data: null, error: { message: "no" } }),
+        toastOnError: false,
+      });
+    });
+    expect(ids()).toEqual(["1"]);
+  });
+});

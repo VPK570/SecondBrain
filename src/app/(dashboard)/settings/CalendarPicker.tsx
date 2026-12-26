@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
+import { apiFetch } from "@/lib/api";
+import { useUser } from "@/lib/session";
 import { createClient } from "@/lib/supabase/client";
 import { toast } from "@/lib/toast";
 
@@ -16,6 +18,7 @@ const storedId = (c: CalendarOption) => (c.primary ? "primary" : c.id);
 
 /** Choose which Google calendars feed the Today schedule and the daily brief. */
 export function CalendarPicker() {
+  const user = useUser();
   const supabase = createClient();
   const [calendars, setCalendars] = useState<CalendarOption[] | null>(null);
   const [selected, setSelected] = useState<string[]>(["primary"]);
@@ -26,7 +29,7 @@ export function CalendarPicker() {
     let cancelled = false;
     async function load() {
       const [res, { data: settings }] = await Promise.all([
-        fetch("/api/google-calendar/calendars").catch(() => null),
+        apiFetch("/api/google-calendar/calendars").catch(() => null),
         supabase.from("user_settings").select("calendar_ids").maybeSingle(),
       ]);
       if (cancelled) return;
@@ -54,10 +57,11 @@ export function CalendarPicker() {
     const previous = selected;
     setSelected(next);
     setSaving(true);
-    const { data: { user } } = await supabase.auth.getUser();
-    const { data, error } = user
-      ? await supabase.from("user_settings").update({ calendar_ids: next }).eq("user_id", user.id).select("user_id")
-      : { data: null, error: { message: "not signed in" } };
+    const { data, error } = await supabase
+      .from("user_settings")
+      .update({ calendar_ids: next })
+      .eq("user_id", user.id)
+      .select("user_id");
     setSaving(false);
     if (error || !data?.length) {
       setSelected(previous);

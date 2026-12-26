@@ -1,11 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { taskEvent } from "@/lib/calendarEvent";
 import { getCalendarClient, isInvalidGrant, markCalendarRevoked } from "@/lib/google-calendar";
 import { createClient } from "@/lib/supabase/server";
 
 interface SyncPayload {
   taskId: string;
   title: string;
-  dueDate: string;
+  dueDate: string | null;
   status: string;
   eventId?: string | null;
 }
@@ -57,24 +58,7 @@ async function sync(request: NextRequest) {
     return NextResponse.json({ action: "deleted" });
   }
 
-  const isAllDay = !dueDate.includes("T");
-
-  const eventBody = isAllDay
-    ? {
-        summary: `[SB] ${title}`,
-        start: { date: dueDate.slice(0, 10) },
-        end: { date: dueDate.slice(0, 10) },
-        reminders: { useDefault: false, overrides: [{ method: "popup" as const, minutes: 0 }] },
-      }
-    : {
-        summary: `[SB] ${title}`,
-        start: { dateTime: dueDate, timeZone: "UTC" },
-        end: {
-          dateTime: new Date(new Date(dueDate).getTime() + 60 * 60 * 1000).toISOString(),
-          timeZone: "UTC",
-        },
-        reminders: { useDefault: false, overrides: [{ method: "popup" as const, minutes: 30 }] },
-      };
+  const eventBody = taskEvent(title, dueDate);
 
   if (eventId) {
     // Update existing event

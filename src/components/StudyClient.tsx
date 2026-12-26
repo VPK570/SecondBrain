@@ -14,26 +14,14 @@ import {
   useStudySessions,
   useAssessments,
   useAssignments,
-  type Subject,
-  type Topic,
-  type StudySession,
-  type Assessment,
-  type Assignment,
 } from "@/lib/queries";
+import { useUser } from "@/lib/session";
+import { LoadState } from "@/components/retro";
 import { daysUntil } from "@/lib/smartRevision";
 import { SubjectsTab } from "@/components/study/SubjectsTab";
 import { RevisionTab } from "@/components/study/RevisionTab";
 import { AssessmentsTab } from "@/components/study/AssessmentsTab";
 import { AssignmentsTab } from "@/components/study/AssignmentsTab";
-
-interface StudyClientProps {
-  userId: string;
-  initialSubjects: Subject[];
-  initialTopics: Topic[];
-  initialSessions: StudySession[];
-  initialAssessments: Assessment[];
-  initialAssignments: Assignment[];
-}
 
 type Tab = "subjects" | "revision" | "assessments" | "assignments";
 
@@ -44,20 +32,19 @@ const TABS: { key: Tab; label: string; icon: React.ElementType }[] = [
   { key: "assignments", label: "Assignments", icon: FileText },
 ];
 
-export function StudyClient({
-  userId,
-  initialSubjects,
-  initialTopics,
-  initialSessions,
-  initialAssessments,
-  initialAssignments,
-}: StudyClientProps) {
+export function StudyClient() {
+  const { id: userId } = useUser();
   const [tab, setTab] = useState<Tab>("subjects");
-  const { subjects, mutate: mutateSubjects } = useSubjects(userId, initialSubjects);
-  const { topics, mutate: mutateTopics } = useTopics(userId, initialTopics);
-  const { sessions, mutate: mutateSessions } = useStudySessions(userId, initialSessions);
-  const { assessments, mutate: mutateAssessments } = useAssessments(userId, initialAssessments);
-  const { assignments, mutate: mutateAssignments } = useAssignments(userId, initialAssignments);
+  const subjectList = useSubjects(userId);
+  const topicList = useTopics(userId);
+  const sessionList = useStudySessions(userId);
+  const assessmentList = useAssessments(userId);
+  const assignmentList = useAssignments(userId);
+  const { subjects, mutate: mutateSubjects } = subjectList;
+  const { topics, mutate: mutateTopics } = topicList;
+  const { sessions, mutate: mutateSessions } = sessionList;
+  const { assessments, mutate: mutateAssessments } = assessmentList;
+  const { assignments, mutate: mutateAssignments } = assignmentList;
 
   // KPI calculations
   const thisWeekHours = useMemo(() => {
@@ -121,13 +108,16 @@ export function StudyClient({
             Study Tracker
           </h2>
           <p className="font-body-md text-body-md text-muted-foreground">
-            {subjects.length > 0
+            {subjectList.status !== "ready"
+              ? "Subjects, sessions and deadlines"
+              : subjects.length > 0
               ? `${subjects.length} subject${subjects.length !== 1 ? "s" : ""} · ${topicsForUser.length} topics`
               : "Add your first subject to get started"}
           </p>
         </div>
       </div>
 
+      <LoadState of={[subjectList, topicList, sessionList, assessmentList, assignmentList]}>
       {/* KPI Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-gutter mb-lg">
         {kpis.map((kpi) => (
@@ -201,6 +191,7 @@ export function StudyClient({
           mutateAssignments={mutateAssignments}
         />
       )}
+      </LoadState>
     </div>
   );
 }

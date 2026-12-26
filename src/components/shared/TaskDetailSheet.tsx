@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import type { ChecklistItem } from "@/lib/queries";
+import { dueDay, dueDayKey } from "@/lib/dates";
 import { parseLocalDate } from "@/lib/parseLocalDate";
 import { describeRule } from "@/lib/recurrence";
 
@@ -64,7 +65,7 @@ function formatDay(value: string | null | undefined): string {
 
 /** Repeat choices anchored on the task's due date (or today). */
 function repeatOptions(dueDate: string | null, current: string | null | undefined) {
-  const base = dueDate ? parseLocalDate(dueDate.slice(0, 10)) : new Date();
+  const base = dueDate ? dueDay(dueDate) : new Date();
   const weekly = `weekly:${base.getDay()}`;
   const monthly = `monthly:${base.getDate()}`;
   const values = ["daily", "weekdays", weekly, monthly];
@@ -87,7 +88,7 @@ export function TaskDetailSheet({
   onDelete,
 }: TaskDetailSheetProps) {
   const [title, setTitle] = useState(task.title);
-  const [dueDate, setDueDate] = useState(task.due_date?.split("T")[0] ?? "");
+  const [dueDate, setDueDate] = useState(task.due_date ? dueDayKey(task.due_date) : "");
   const [newItem, setNewItem] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -96,7 +97,7 @@ export function TaskDetailSheet({
 
   useEffect(() => {
     setTitle(task.title);
-    setDueDate(task.due_date?.split("T")[0] ?? "");
+    setDueDate(task.due_date ? dueDayKey(task.due_date) : "");
     setMenuOpen(false);
   }, [task.id, task.title, task.due_date]);
 
@@ -306,7 +307,7 @@ export function TaskDetailSheet({
                     onChange={(event) => setDueDate(event.target.value)}
                     onBlur={() => {
                       const value = dueDate || null;
-                      if (value !== (task.due_date?.split("T")[0] ?? null)) onUpdate("due_date", value);
+                      if (value !== (task.due_date ? dueDayKey(task.due_date) : null)) onUpdate("due_date", value);
                     }}
                     aria-label="Due date"
                     className="w-full bg-transparent font-body-sm text-body-sm font-medium text-on-surface focus:outline-none [color-scheme:dark]"

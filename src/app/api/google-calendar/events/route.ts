@@ -6,7 +6,8 @@ import { dedupeEvents } from "@/lib/schedule";
 const MAX_RANGE_MS = 31 * 24 * 60 * 60 * 1000;
 
 // Browsers may reuse a response for 5 minutes; the client also refreshes every 5 minutes.
-const CACHE = { "Cache-Control": "private, max-age=300" };
+// Vary keeps the next person to sign in on this device from getting it.
+const CACHE = { "Cache-Control": "private, max-age=300", Vary: "Cookie, Authorization" };
 
 /** GET /api/google-calendar/events?from=ISO&to=ISO → { connected, events } */
 export async function GET(request: NextRequest) {

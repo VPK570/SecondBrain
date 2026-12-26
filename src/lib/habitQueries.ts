@@ -1,9 +1,10 @@
 "use client";
 
-import useSWR, { mutate as globalMutate } from "swr";
-import { useEffect } from "react";
-import type { RealtimeChannel } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
+import { daysAgo } from "@/lib/dates";
+import { HISTORY_DAYS } from "@/lib/queries";
+import { loadPages } from "@/lib/rows";
+import { useTable } from "@/lib/useTable";
 
 const supabase = createClient();
 
@@ -25,68 +26,34 @@ export interface HabitLog {
   notes: string | null;
 }
 
-const channels = new Map<string, { ch: RealtimeChannel; refs: number }>();
-
-function ensureRealtime(userId: string) {
-  const key = `rt:habits:${userId}`;
-  const existing = channels.get(key);
-  if (existing) {
-    existing.refs++;
-    return () => {
-      existing.refs--;
-      if (existing.refs <= 0) {
-        supabase.removeChannel(existing.ch);
-        channels.delete(key);
-      }
-    };
-  }
-  const ch = supabase
-    .channel(key)
-    .on(
-      "postgres_changes",
-      { event: "*", schema: "public", table: "habits", filter: `user_id=eq.${userId}` },
-      () => globalMutate(`habits:${userId}`)
+export function useHabits(userId?: string) {
+  const state = useTable<Habit>("habits", "habits", userId, (id) =>
+    loadPages<Habit>((from, to) =>
+      supabase
+        .from("habits")
+        .select("id, name, icon, frequency, target_count, created_at")
+        .eq("user_id", id)
+        .order("created_at", { ascending: false })
+        .order("id")
+        .range(from, to)
     )
-    .on(
-      "postgres_changes",
-      { event: "*", schema: "public", table: "habit_logs", filter: `user_id=eq.${userId}` },
-      () => globalMutate(`habitLogs:${userId}`)
+  );
+  return { habits: state.rows, ...state };
+}
+
+/** Check-ins of the last HISTORY_DAYS days, newest first. */
+export function useHabitLogs(userId?: string) {
+  const state = useTable<HabitLog>("habitLogs", "habit_logs", userId, (id) =>
+    loadPages<HabitLog>((from, to) =>
+      supabase
+        .from("habit_logs")
+        .select("id, habit_id, user_id, logged_date, count, notes")
+        .eq("user_id", id)
+        .gte("logged_date", daysAgo(HISTORY_DAYS))
+        .order("logged_date", { ascending: false })
+        .order("id")
+        .range(from, to)
     )
-    .subscribe();
-  channels.set(key, { ch, refs: 1 });
-  return () => {
-    const e = channels.get(key);
-    if (!e) return;
-    e.refs--;
-    if (e.refs <= 0) {
-      supabase.removeChannel(e.ch);
-      channels.delete(key);
-    }
-  };
-}
-
-function useRealtime(userId?: string) {
-  useEffect(() => (userId ? ensureRealtime(userId) : () => {}), [userId]);
-}
-
-export function useHabits(userId?: string, fallback?: Habit[]) {
-  const { data, mutate, isLoading } = useSWR<Habit[]>(
-    userId ? `habits:${userId}` : null,
-    async () =>
-      ((await supabase.from("habits").select("id, name, icon, frequency, target_count, created_at").eq("user_id", userId!).order("created_at", { ascending: false })).data ?? []) as Habit[],
-    { fallbackData: fallback, revalidateOnFocus: true, dedupingInterval: 5000 }
   );
-  useRealtime(userId);
-  return { habits: data ?? [], mutate, isLoading };
-}
-
-export function useHabitLogs(userId?: string, fallback?: HabitLog[]) {
-  const { data, mutate } = useSWR<HabitLog[]>(
-    userId ? `habitLogs:${userId}` : null,
-    async () =>
-      ((await supabase.from("habit_logs").select("id, habit_id, user_id, logged_date, count, notes").eq("user_id", userId!).order("logged_date", { ascending: false })).data ?? []) as HabitLog[],
-    { fallbackData: fallback, revalidateOnFocus: true, dedupingInterval: 5000 }
-  );
-  useRealtime(userId);
-  return { logs: data ?? [], mutate };
+  return { logs: state.rows, ...state };
 }

@@ -2,13 +2,26 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { Check, Inbox, Loader2, RotateCcw } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { runMutation } from "@/lib/mutate";
+import { useUser } from "@/lib/session";
+import { buildShareBody } from "@/lib/shareBody";
 
 type State = "saving" | "saved" | "error" | "empty";
 
-export function ShareClient({ userId, body }: { userId: string; body: string }) {
+export function ShareClient() {
+  const { id: userId } = useUser();
+  const params = useSearchParams();
+  // Kept from the first render: the address is cleaned after saving.
+  const [body] = useState(() =>
+    buildShareBody({
+      title: params.get("title") ?? undefined,
+      text: params.get("text") ?? undefined,
+      url: params.get("url") ?? undefined,
+    })
+  );
   const [state, setState] = useState<State>(body ? "saving" : "empty");
   const started = useRef(false);
 
@@ -63,7 +76,7 @@ export function ShareClient({ userId, body }: { userId: string; body: string }) 
           </button>
         )}
         <Link
-          href="/"
+          href="/inbox"
           className="flex h-11 items-center rounded-xl bg-surface-container-high px-md font-label-md text-label-md text-on-surface"
         >
           Open Inbox

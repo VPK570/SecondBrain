@@ -3,11 +3,12 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { User, Palette, LogOut, ChevronRight, Calendar, Loader2, Download } from "lucide-react";
+import { apiFetch } from "@/lib/api";
+import { signOut, useUser } from "@/lib/session";
 import { createClient } from "@/lib/supabase/client";
 import { toast } from "@/lib/toast";
 import { CalendarPicker } from "./CalendarPicker";
 import { NotificationSettings } from "./NotificationSettings";
-import { clearUserCaches } from "@/components/shared/SwCleanup";
 
 const CALENDAR_ERRORS: Record<string, string> = {
   missing_code: "Google didn't return an authorization code.",
@@ -30,6 +31,7 @@ const sections = [
 export default function SettingsContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const user = useUser();
   const supabase = createClient();
   const [calendarConnected, setCalendarConnected] = useState(false);
   const [calendarLoading, setCalendarLoading] = useState(true);
@@ -37,18 +39,16 @@ export default function SettingsContent() {
 
   useEffect(() => {
     async function checkCalendar() {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
       const { data } = await supabase
         .from("user_settings")
         .select("google_calendar_connected")
         .eq("user_id", user.id)
-        .single();
+        .maybeSingle();
       setCalendarConnected(data?.google_calendar_connected ?? false);
       setCalendarLoading(false);
     }
     checkCalendar();
-  }, [supabase]);
+  }, [supabase, user.id]);
 
   useEffect(() => {
     if (searchParams.get("connected") === "true") {
@@ -65,19 +65,13 @@ export default function SettingsContent() {
 
   async function handleDisconnect() {
     setDisconnecting(true);
-    const res = await fetch("/api/google-calendar/disconnect", { method: "POST" }).catch(() => null);
+    const res = await apiFetch("/api/google-calendar/disconnect", { method: "POST" }).catch(() => null);
     setDisconnecting(false);
     if (!res?.ok) {
       toast.error("Couldn't disconnect Google Calendar. Try again.");
       return;
     }
     setCalendarConnected(false);
-  }
-
-  async function handleSignOut() {
-    await supabase.auth.signOut();
-    await clearUserCaches();
-    router.push("/login");
   }
 
   return (
@@ -199,7 +193,7 @@ export default function SettingsContent() {
             </h3>
           </div>
           <button
-            onClick={handleSignOut}
+            onClick={() => void signOut()}
             className="flex items-center gap-md px-md py-sm hover:bg-destructive/10 transition-colors text-left w-full"
           >
             <LogOut className="w-5 h-5 text-destructive shrink-0" />
