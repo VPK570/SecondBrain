@@ -3,130 +3,112 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { ReactNode } from "react";
 import { MobileNav } from "./MobileNav";
+import { CaptureContext } from "./shell-context";
 
-const location = vi.hoisted(() => ({ pathname: "/today" }));
+const state = vi.hoisted(() => ({ pathname: "/today", waiting: 0 }));
 
 vi.mock("next/navigation", () => ({
-  usePathname: () => location.pathname,
+  usePathname: () => state.pathname,
 }));
 
 vi.mock("next/link", () => ({
   default: function MockLink({
     href,
     children,
+    prefetch,
     ...props
   }: {
     href: string;
     children?: ReactNode;
+    prefetch?: boolean;
     [key: string]: unknown;
   }) {
     return (
-      <a href={href} {...props}>
+      <a href={href} data-prefetch={String(prefetch)} {...props}>
         {children}
       </a>
     );
   },
 }));
 
-vi.mock("@/lib/supabase/client", () => ({
-  createClient: () => ({
-    auth: {
-      getUser: async () => ({ data: { user: { id: "user-1" } } }),
-      getSession: async () => ({ data: { session: { user: { id: "user-1" } } } }),
-    },
-  }),
+vi.mock("@/lib/offline/usePendingCaptures", () => ({
+  usePendingCaptures: () => state.waiting,
 }));
 
-vi.mock("@/lib/queries", () => ({
-  useInboxItems: () => ({ items: [] }),
-  useProjects: () => ({ projects: [] }),
-}));
+const openCapture = vi.fn();
+let container: HTMLDivElement;
+let root: Root;
 
-let container: HTMLDivElement | null = null;
-let root: Root | null = null;
-
-function render(pathname: string) {
-  location.pathname = pathname;
+function render(pathname: string, waiting = 0) {
+  state.pathname = pathname;
+  state.waiting = waiting;
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
   act(() => {
-    root?.render(<MobileNav />);
+    root.render(
+      <CaptureContext.Provider value={{ open: openCapture }}>
+        <MobileNav />
+      </CaptureContext.Provider>
+    );
   });
 }
 
-function click(element: Element | null) {
-  expect(element).not.toBeNull();
-  act(() => {
-    (element as HTMLElement).click();
-  });
-}
+const link = (href: string) => container.querySelector(`a[href="${href}"]`);
+const current = () =>
+  Array.from(container.querySelectorAll("[aria-current]")).map((el) => [el.getAttribute("href"), el.getAttribute("aria-current")]);
 
 beforeEach(() => {
-  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
-    true;
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  openCapture.mockClear();
 });
 
 afterEach(() => {
-  if (root) act(() => root?.unmount());
-  container?.remove();
-  root = null;
-  container = null;
-  document.body.innerHTML = "";
+  act(() => root.unmount());
+  container.remove();
 });
 
 describe("MobileNav", () => {
-  it("marks the active route and shows a non-color indicator", () => {
+  it("has Today, Calendar, add, Notes and More, in that order", () => {
     render("/today");
-
-    const today = container?.querySelector('a[href="/today"]');
-    const inbox = container?.querySelector('a[href="/"]');
-
-    expect(today?.getAttribute("aria-current")).toBe("page");
-    expect(
-      today?.querySelector('[data-testid="mobile-nav-active-indicator"]')
-    ).not.toBeNull();
-    expect(inbox?.getAttribute("aria-current")).toBeNull();
+    const names = Array.from(container.querySelectorAll("nav a, nav button")).map(
+      (el) => el.getAttribute("aria-label") ?? el.textContent
+    );
+    expect(names).toEqual(["Today", "Calendar", "Add", "Notes", "More"]);
   });
 
-  it("keeps Plans active on nested project routes", () => {
-    render("/projects/abc");
-
-    const plans = container?.querySelector('a[href="/projects"]');
-    expect(plans?.getAttribute("aria-current")).toBe("page");
+  it("marks only the current page", () => {
+    render("/calendar");
+    expect(current()).toEqual([["/calendar", "page"]]);
   });
 
-  it("opens and closes the capture sheet", () => {
-    render("/today");
-
-    const capture = container?.querySelector('button[aria-label="Capture"]');
-    expect(capture?.getAttribute("aria-haspopup")).toBe("dialog");
-
-    click(capture);
-    const dialog = document.querySelector('[role="dialog"]');
-    expect(dialog).not.toBeNull();
-    expect(dialog?.getAttribute("aria-labelledby")).toBeTruthy();
-    expect(dialog?.textContent).toContain("Quick Capture");
-    expect(dialog?.textContent).toContain("Save to Inbox");
-
-    click(document.querySelector('button[aria-label="Close Quick Capture"]'));
-    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  it("counts / as Today", () => {
+    render("/");
+    expect(current()).toEqual([["/today", "page"]]);
   });
 
-  it("links More to the full hub", () => {
-    render("/today");
-
-    const more = container?.querySelector('a[href="/more"]');
-    expect(more?.textContent).toContain("More");
-  });
-
-  it("shows More as active while on a secondary route", () => {
+  it("lights up More on the pages listed there", () => {
     render("/habits");
+    expect(current()).toEqual([["/more", "true"]]);
+  });
 
-    expect(
-      container?.querySelector(
-        'a[href="/more"] [data-testid="mobile-more-active-indicator"]'
-      )
-    ).not.toBeNull();
+  it("prefetches every tab", () => {
+    render("/today");
+    ["/today", "/calendar", "/notes", "/more"].forEach((href) =>
+      expect(link(href)?.getAttribute("data-prefetch")).toBe("true")
+    );
+  });
+
+  it("opens the capture sheet empty from the + button", () => {
+    render("/today");
+    const add = container.querySelector<HTMLElement>('button[aria-label="Add"]');
+    expect(add?.getAttribute("aria-haspopup")).toBe("dialog");
+    act(() => add?.click());
+    expect(openCapture).toHaveBeenCalledWith();
+  });
+
+  it("says how many captures are waiting to sync", () => {
+    render("/today", 2);
+    expect(container.querySelector('button[aria-label="Add. 2 waiting to sync"]')?.textContent).toBe("2");
   });
 });

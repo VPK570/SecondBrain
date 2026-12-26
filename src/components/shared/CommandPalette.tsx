@@ -5,15 +5,13 @@ import { useRouter } from "next/navigation";
 import { Search, Folder, CheckSquare, Inbox } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { runMutation } from "@/lib/mutate";
+import { explainDbError } from "@/lib/sessionProblem";
 import { createTask } from "@/lib/taskActions";
-import { toast } from "@/lib/toast";
 import { useProjects } from "@/lib/queries";
-
-// ponytail: user_id fetched from auth for RLS compliance
+import { useUser } from "@/lib/session";
 
 interface CommandPaletteProps {
   open: boolean;
-  onOpen: () => void;
   onClose: () => void;
 }
 
@@ -24,10 +22,11 @@ interface SearchResult {
   status?: string;
 }
 
-export function CommandPalette({ open, onOpen, onClose }: CommandPaletteProps) {
+export function CommandPalette({ open, onClose }: CommandPaletteProps) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
   const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
   const [quickAction, setQuickAction] = useState<string | null>(null);
   const [actionInput, setActionInput] = useState("");
   const [actionLoading, setActionLoading] = useState(false);
@@ -37,8 +36,8 @@ export function CommandPalette({ open, onOpen, onClose }: CommandPaletteProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const router = useRouter();
   const supabase = createClient();
-  const [userId, setUserId] = useState<string | null>(null);
-  const { projects: cachedProjects } = useProjects(userId ?? undefined);
+  const { id: userId } = useUser();
+  const { projects: cachedProjects } = useProjects(userId);
 
   useEffect(() => {
     if (open) {
@@ -49,11 +48,8 @@ export function CommandPalette({ open, onOpen, onClose }: CommandPaletteProps) {
       setActionInput("");
       setActionDueDate("");
       setActionProject(localStorage.getItem("last_project_id") ?? "");
-      supabase.auth.getUser().then(({ data: { user } }) => {
-        if (user) setUserId(user.id);
-      });
     }
-  }, [open, supabase]);
+  }, [open]);
 
   useEffect(() => {
     if (cachedProjects.length) setProjects(cachedProjects.map((p) => ({ id: p.id, title: p.title })));
@@ -61,18 +57,13 @@ export function CommandPalette({ open, onOpen, onClose }: CommandPaletteProps) {
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === "k") {
-        e.preventDefault();
-        if (open) onClose();
-        else onOpen();
-      }
       if (e.key === "Escape" && open) {
         onClose();
       }
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [open, onOpen, onClose]);
+  }, [open, onClose]);
 
   const search = useCallback(async (q: string) => {
     if (!q.trim()) {
@@ -81,6 +72,7 @@ export function CommandPalette({ open, onOpen, onClose }: CommandPaletteProps) {
       return;
     }
     setSearching(true);
+    setSearchError(null);
     const pattern = `%${q}%`;
     const [tasks, projects, inbox] = await Promise.all([
       supabase.from("tasks").select("id, title, status").ilike("title", pattern).limit(5),
@@ -92,6 +84,8 @@ export function CommandPalette({ open, onOpen, onClose }: CommandPaletteProps) {
       ...(projects.data?.map((p) => ({ id: p.id, title: p.title, type: "project" as const })) ?? []),
       ...(inbox.data?.map((d) => ({ id: d.id, title: d.body.slice(0, 80), type: "inbox" as const })) ?? []),
     ];
+    const failed = tasks.error ?? projects.error ?? inbox.error;
+    if (failed) setSearchError((await explainDbError(failed)).message);
     setResults(items);
     setSearching(false);
   }, [supabase]);
@@ -104,8 +98,8 @@ export function CommandPalette({ open, onOpen, onClose }: CommandPaletteProps) {
   function handleResultClick(result: SearchResult) {
     onClose();
     if (result.type === "task") router.push("/today");
-    else if (result.type === "project") router.push(`/projects/${result.id}`);
-    else router.push("/");
+    else if (result.type === "project") router.push(`/project?id=${result.id}`);
+    else router.push("/inbox");
   }
 
   async function handleQuickAction(action: string) {
@@ -121,12 +115,6 @@ export function CommandPalette({ open, onOpen, onClose }: CommandPaletteProps) {
     e.preventDefault();
     if (!actionInput.trim()) return;
     setActionLoading(true);
-
-    if (!userId) {
-      toast.error("You need to sign in first.");
-      setActionLoading(false);
-      return;
-    }
 
     if (quickAction === "new-task") {
       const created = await createTask(
@@ -147,7 +135,7 @@ export function CommandPalette({ open, onOpen, onClose }: CommandPaletteProps) {
       });
       if (res.ok && res.data) {
         onClose();
-        router.push(`/projects/${res.data.id}`);
+        router.push(`/project?id=${res.data.id}`);
       }
     } else if (quickAction === "quick-capture") {
       const res = await runMutation({
@@ -162,7 +150,7 @@ export function CommandPalette({ open, onOpen, onClose }: CommandPaletteProps) {
       });
       if (res.ok) {
         onClose();
-        router.push("/");
+        router.push("/inbox");
       }
     }
 
@@ -307,7 +295,7 @@ export function CommandPalette({ open, onOpen, onClose }: CommandPaletteProps) {
               <div className="p-lg flex flex-col items-center justify-center text-center">
                 <Search className="w-8 h-8 text-muted-foreground/30 mb-sm" />
                 <p className="font-body-md text-body-md text-muted-foreground">
-                  No results for &ldquo;{query}&rdquo;
+                  {searchError ?? <>No results for &ldquo;{query}&rdquo;</>}
                 </p>
               </div>
             ) : (

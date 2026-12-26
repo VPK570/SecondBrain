@@ -1,47 +1,49 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { AlertCircle, Check, Info, X } from "lucide-react";
-import { dismissToast, getServerToasts, getToasts, subscribeToasts } from "@/lib/toast";
+import { IconButton, kinds, Mon } from "@/components/retro";
+import { dismissToast, getServerToasts, getToasts, subscribeToasts, type ToastItem } from "@/lib/toast";
 
-const styles = {
-  success: "bg-secondary-container text-on-secondary-container",
-  error: "bg-error-container text-on-error-container",
-  info: "bg-surface-container-high text-on-surface",
-} as const;
-
-const icons = { success: Check, error: AlertCircle, info: Info } as const;
-
-export function Toaster() {
-  const toasts = useSyncExternalStore(subscribeToasts, getToasts, getServerToasts);
-  if (toasts.length === 0) return null;
-
+function ToastBox({ toast }: { toast: ToastItem }) {
+  const isError = toast.kind === "error";
   return (
     <div
-      className="pointer-events-none fixed inset-x-0 z-[60] flex flex-col items-center gap-2 px-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] md:bottom-6"
-      aria-live="polite"
+      className={`pixel-box pointer-events-auto mt-3 flex min-h-[58px] w-full animate-pixel-in items-center gap-2.5 bg-white py-[7px] pl-2.5 pr-[7px] font-pixel text-pixel text-on-fill ${
+        isError ? "[--b:rgb(var(--coral))]" : "pixel-task"
+      }`}
     >
-      {toasts.map((t) => {
-        const Icon = icons[t.kind];
-        return (
-          <div
-            key={t.id}
-            role={t.kind === "error" ? "alert" : "status"}
-            className={`pointer-events-auto flex w-full max-w-sm items-start gap-2 rounded-xl px-3 py-2.5 shadow-lg ${styles[t.kind]}`}
-          >
-            <Icon className="mt-0.5 h-4 w-4 shrink-0" />
-            <p className="flex-1 font-body-sm text-body-sm">{t.message}</p>
-            <button
-              type="button"
-              aria-label="Dismiss"
-              onClick={() => dismissToast(t.id)}
-              className="shrink-0 rounded p-0.5 opacity-70 hover:opacity-100"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        );
-      })}
+      <Mon name={kinds[toast.who ?? "task"].mon} size={40} className="animate-hop-once" />
+      <p className="min-w-0 flex-1 break-words">{toast.message}</p>
+      {toast.action ? (
+        <button
+          type="button"
+          onClick={toast.action.run}
+          className="min-h-[44px] shrink-0 bg-on-fill px-3.5 text-white"
+        >
+          {toast.action.label}
+        </button>
+      ) : (
+        <IconButton icon="x" label="Dismiss" onClick={() => dismissToast(toast.id)} />
+      )}
+    </div>
+  );
+}
+
+/** Messages above the bottom bar. Both regions stay on the page, or screen readers would miss the first message. */
+export function Toaster() {
+  const toasts = useSyncExternalStore(subscribeToasts, getToasts, getServerToasts);
+  const region = (live: "polite" | "assertive", list: ToastItem[]) => (
+    <div aria-live={live} className="w-full max-w-[420px]">
+      {list.map((toast) => (
+        <ToastBox key={toast.id} toast={toast} />
+      ))}
+    </div>
+  );
+
+  return (
+    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(94px+env(safe-area-inset-bottom,0px))] z-[60] flex flex-col items-center px-4 md:bottom-6">
+      {region("polite", toasts.filter((t) => t.kind !== "error"))}
+      {region("assertive", toasts.filter((t) => t.kind === "error"))}
     </div>
   );
 }

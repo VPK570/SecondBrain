@@ -10,11 +10,9 @@ import { toast } from "@/lib/toast";
 import { VoiceRecorder } from "@/components/shared/VoiceRecorder";
 import { applyAiResult, summarize } from "@/lib/ai/apply";
 import type { AiParseResponse } from "@/lib/ai/client";
-import { BottomSheet } from "./BottomSheet";
+import { Sheet } from "@/components/retro/Sheet";
 
 type CaptureType = "task" | "note" | "idea";
-
-export const OPEN_CAPTURE_EVENT = "sb:open-capture";
 
 const intents: { value: CaptureType; label: string; icon: typeof ListTodo }[] = [
   { value: "task", label: "Task", icon: ListTodo },
@@ -25,9 +23,11 @@ const intents: { value: CaptureType; label: string; icon: typeof ListTodo }[] = 
 interface CaptureSheetProps {
   open: boolean;
   onClose: () => void;
+  /** Text to start with, from useCapture().open(text). */
+  initialText?: string;
 }
 
-export function CaptureSheet({ open, onClose }: CaptureSheetProps) {
+export function CaptureSheet({ open, onClose, initialText }: CaptureSheetProps) {
   const supabase = useMemo(() => createClient(), []);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [body, setBody] = useState("");
@@ -40,9 +40,10 @@ export function CaptureSheet({ open, onClose }: CaptureSheetProps) {
   useEffect(() => {
     if (!open) return;
     setSaved(null);
+    if (initialText) setBody(initialText);
     // getSession reads the stored session, so it also works offline. RLS still checks every write.
     supabase.auth.getSession().then(({ data: { session } }) => setUserId(session?.user.id ?? null));
-  }, [open, supabase]);
+  }, [open, supabase, initialText]);
 
   const parsed = useMemo(() => parseQuickAdd(body, projects), [body, projects]);
   const hasTaskSignals = Boolean(parsed.dueDate || parsed.priority || parsed.project);
@@ -134,7 +135,7 @@ export function CaptureSheet({ open, onClose }: CaptureSheetProps) {
   );
 
   return (
-    <BottomSheet open={open} onClose={onClose} title="Quick Capture" initialFocusRef={textareaRef}>
+    <Sheet open={open} onClose={onClose} title="Quick Capture" initialFocus={textareaRef}>
       <div className="flex flex-col gap-md">
         <div className="rounded-xl bg-surface-container p-md shadow-sm">
           <label htmlFor="capture-input" className="sr-only">
@@ -243,6 +244,6 @@ export function CaptureSheet({ open, onClose }: CaptureSheetProps) {
           />
         </div>
       </div>
-    </BottomSheet>
+    </Sheet>
   );
 }

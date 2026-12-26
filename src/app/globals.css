@@ -3,55 +3,100 @@
 @tailwind utilities;
 
 @layer base {
-  :root {
-    --background: #121413;
-    --foreground: #e2e3e0;
-    --surface: #121413;
-    --surface-dim: #121413;
-    --surface-bright: #383a38;
-    --surface-container-lowest: #0d0f0e;
-    --surface-container-low: #1a1c1b;
-    --surface-container: #1e201f;
-    --surface-container-high: #282a29;
-    --surface-container-highest: #333534;
-    --on-surface: #e2e3e0;
-    --on-surface-variant: #c2c9b8;
-    --primary: #a3d481;
-    --primary-container: #88b868;
-    --on-primary: #153800;
-    --on-primary-container: #1f4804;
-    --secondary: #9ddf2e;
-    --secondary-container: #83c300;
-    --on-secondary: #213600;
-    --on-secondary-container: #304b00;
-    --tertiary: #a7d388;
-    --tertiary-container: #8cb76f;
-    --on-tertiary: #163800;
-    --outline: #8c9384;
-    --outline-variant: #42493c;
-    --destructive: #ffb4ab;
-    --on-destructive: #690005;
-    --destructive-container: #93000a;
-    --muted: #1e201f;
-    --muted-foreground: #929e94;
-    --accent: #282a29;
-    --accent-foreground: #e2e3e0;
-    --radius: 0.75rem;
+  /*
+   * Colours are "R G B" so Tailwind can add opacity (bg-task/20).
+   * Dark is the default. A script in the root layout sets data-theme on <html>
+   * before the first paint (see components/retro/theme.ts). Any element can also
+   * carry data-theme="dark" to stay dark inside a light page, as the hero does.
+   */
+  :root,
+  [data-theme="dark"] {
+    color-scheme: dark;
+    --bg: 18 18 18;
+    --panel-lowest: 12 12 12;
+    --panel-low: 26 26 26;
+    --panel: 34 34 34;
+    --panel-high: 43 43 43;
+    --panel-top: 54 54 54;
+    --ink: 255 255 255;
+    --dim: 189 189 189;
+    --outline: 160 160 160;
+    --line: 68 68 68;
+    --rule: 68 68 68;
+    --edge: 18 18 18;
+
+    --task-ink: 255 196 46;
+    --habit-ink: 91 224 138;
+    --note-ink: 255 154 213;
+    --event-ink: 157 187 255;
+    --late: 255 138 112;
+    --on-late: 22 22 22;
+    --late-panel: 90 28 16;
+    --on-late-panel: 255 217 208;
+
+    /* No value: check boxes fall back to the colour of their kind. */
+    --tick-line: initial;
+    --tick-fill: 0 0 0 / 0;
+
+    /* The same in both themes. Always put on-fill text on these. */
+    --task: 255 196 46;
+    --habit: 91 224 138;
+    --note: 255 154 213;
+    --event: 121 162 255;
+    --coral: 255 106 77;
+    --on-fill: 22 22 22;
+
+    /* Used outside any k-* class. */
+    --c: var(--task);
+    --ct: var(--task-ink);
+  }
+
+  [data-theme="light"] {
+    color-scheme: light;
+    --bg: 238 242 220;
+    --panel-lowest: 247 250 233;
+    --panel-low: 230 235 207;
+    --panel: 221 228 195;
+    --panel-high: 214 222 185;
+    --panel-top: 207 216 174;
+    --ink: 22 22 22;
+    --dim: 75 81 56;
+    --outline: 82 89 64;
+    --line: 22 22 22;
+    --rule: 154 162 124;
+    --edge: 22 22 22;
+
+    --task-ink: 109 77 0;
+    --habit-ink: 13 100 48;
+    --note-ink: 147 41 106;
+    --event-ink: 37 71 160;
+    --late: 168 36 17;
+    --on-late: 255 255 255;
+    --late-panel: 243 201 189;
+    --on-late-panel: 122 26 10;
+
+    --tick-line: 22 22 22;
+    --tick-fill: 255 255 255 / 0.53;
   }
 
   * {
-    @apply border-outline-variant;
+    @apply border-line;
+    font-synthesis: none;
+  }
+
+  html {
+    @apply bg-bg;
   }
 
   body {
-    @apply bg-background text-foreground antialiased;
+    @apply bg-bg font-body font-medium text-ink antialiased;
     overscroll-behavior: none;
     -webkit-tap-highlight-color: transparent;
   }
 
-  html {
-    @apply bg-background;
-    color-scheme: dark;
+  :focus-visible {
+    outline: 3px solid rgb(var(--event-ink));
+    outline-offset: 3px;
   }
 
   ::-webkit-scrollbar {
@@ -62,34 +107,98 @@
     background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    background: #333534;
-    border-radius: 9999px;
-  }
-  ::-webkit-scrollbar-thumb:hover {
-    background: #42493c;
+    background: rgb(var(--line));
   }
 
   ::selection {
-    background: #88b868;
-    color: #1f4804;
+    background: rgb(var(--task));
+    color: rgb(var(--on-fill));
   }
 }
 
 @layer components {
+  /* One colour per kind of thing: bg-kind and text-kind-ink follow these. */
+  .k-task {
+    --c: var(--task);
+    --ct: var(--task-ink);
+  }
+  .k-event {
+    --c: var(--event);
+    --ct: var(--event-ink);
+  }
+  .k-habit {
+    --c: var(--habit);
+    --ct: var(--habit-ink);
+  }
+  .k-note {
+    --c: var(--note);
+    --ct: var(--note-ink);
+  }
+
+  /*
+   * The 3px outline with notched corners. It is drawn outside the box, so leave
+   * 3px of room inside anything that hides its overflow. Change the colour with
+   * a pixel-* class below or [--b:…].
+   */
+  .pixel-box {
+    --b: rgb(var(--line));
+    box-shadow:
+      0 -3px 0 0 var(--b),
+      0 3px 0 0 var(--b),
+      -3px 0 0 0 var(--b),
+      3px 0 0 0 var(--b);
+  }
+  .pixel-ink {
+    --b: rgb(var(--ink));
+  }
+  .pixel-task {
+    --b: rgb(var(--task));
+  }
+
+  /* The box inside a 44px check button. */
+  .tick {
+    --b: rgb(var(--tick-line, var(--c)));
+    background: rgb(var(--tick-fill));
+  }
+  .tick-on {
+    background: rgb(var(--c));
+  }
+
+  .font-title,
+  .font-display,
+  .font-display-mobile,
+  .font-headline,
+  .font-headline-lg,
+  .font-headline-lg-mobile,
+  .font-headline-md {
+    text-transform: uppercase;
+  }
+  /* What people type keeps its own capitals. */
+  :is(input, textarea, select)[class*="font-headline"] {
+    font-family: var(--font-body), system-ui, sans-serif;
+    text-transform: none;
+  }
+  /* Older screens set 10px to 11px, which the pixel font can't be read at. */
+  :is(.font-label-md, .font-label-sm, .font-mono)[class*="text-[1"] {
+    font-size: 16px;
+    line-height: 1.15;
+  }
+
   .surface-1 {
-    @apply bg-surface-container border border-outline-variant;
+    @apply border border-line bg-panel;
   }
 
   .card-hover {
-    @apply hover:border-outline hover:bg-surface-container-high transition-all duration-200;
+    @apply transition-colors duration-100 hover:border-outline hover:bg-panel-high;
   }
 
   .focus-ring {
-    @apply focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary;
+    @apply focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/50;
   }
 
-  .glass-nav {
-    @apply bg-surface/85 backdrop-blur-xl shadow-nav;
+  /* Added to the scrolling area for a moment after the page changes. */
+  .view-in > * {
+    animation: pixel-in 0.2s steps(4);
   }
 }
 
@@ -100,10 +209,6 @@
 
   .pt-safe {
     padding-top: env(safe-area-inset-top, 0px);
-  }
-
-  .pb-nav {
-    padding-bottom: calc(5rem + env(safe-area-inset-bottom, 0px));
   }
 
   .no-scrollbar {
@@ -120,48 +225,41 @@
   *,
   *::before,
   *::after {
+    animation-delay: 0s !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
 }
 
-/* BlockNote dark theme overrides */
+/* BlockNote editor in the app's colours */
 .bn-container .bn-editor {
   background: transparent !important;
-  color: #e2e3e0 !important;
+  color: rgb(var(--ink)) !important;
   font-family: inherit !important;
 }
 
-.bn-container .bn-block {
-  color: #e2e3e0 !important;
-}
-
+.bn-container .bn-block,
 .bn-container .bn-block[data-content-type="heading"] {
-  color: #e2e3e0 !important;
+  color: rgb(var(--ink)) !important;
 }
 
 .bn-container .bn-placeholder::before {
-  color: #929e94 !important;
-  opacity: 0.6;
+  color: rgb(var(--dim)) !important;
 }
 
-.bn-container .bn-toolbar {
-  background: #282a29 !important;
-  border: 1px solid #42493c !important;
-  border-radius: 0.75rem !important;
+.bn-container .bn-toolbar,
+.bn-container .bn-color-picker {
+  background: rgb(var(--panel-high)) !important;
+  border: 3px solid rgb(var(--line)) !important;
+  border-radius: 0 !important;
 }
 
 .bn-container .bn-button {
-  color: #c2c9b8 !important;
+  color: rgb(var(--dim)) !important;
 }
 
 .bn-container .bn-button:hover {
-  background: #333534 !important;
-  color: #e2e3e0 !important;
-}
-
-.bn-container .bn-color-picker {
-  background: #282a29 !important;
-  border: 1px solid #42493c !important;
+  background: rgb(var(--panel-top)) !important;
+  color: rgb(var(--ink)) !important;
 }
