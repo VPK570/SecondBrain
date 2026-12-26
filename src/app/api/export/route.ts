@@ -1,3 +1,4 @@
+import { tasksCsv } from "@/lib/csv";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 
@@ -20,13 +21,15 @@ const USER_TABLES = [
 
 const PAGE = 1000;
 
-export async function GET() {
+export async function GET(request: Request) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 
+  const csv = new URL(request.url).searchParams.get("format") === "csv";
   const tables: Record<string, unknown[]> = {};
   for (const table of USER_TABLES) {
+    if (csv && table !== "tasks" && table !== "projects") continue;
     const rows: unknown[] = [];
     for (let from = 0; ; from += PAGE) {
       const { data, error } = await supabase
@@ -41,6 +44,20 @@ export async function GET() {
       if (!data || data.length < PAGE) break;
     }
     tables[table] = rows;
+  }
+
+  if (csv) {
+    const body = tasksCsv(
+      tables.tasks as Parameters<typeof tasksCsv>[0],
+      tables.projects as Parameters<typeof tasksCsv>[1]
+    );
+    return new NextResponse(body, {
+      headers: {
+        "Content-Type": "text/csv; charset=utf-8",
+        "Content-Disposition": 'attachment; filename="tasks.csv"',
+        "Cache-Control": "no-store",
+      },
+    });
   }
 
   // session_topics has no user_id; RLS scopes it via study_sessions.
