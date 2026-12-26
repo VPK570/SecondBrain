@@ -101,6 +101,12 @@ src/
     └── utilities
 ```
 
+## Troubleshooting
+
+If a list appears empty after setup, check the project URL in `.env.local` and run `npm run db:check` from the repository root. The script uses `NEXT_PUBLIC_SUPABASE_URL` and the server-only `SUPABASE_SERVICE_ROLE_KEY` from that file. Keep it private. The script selects a single column per schema migration with a zero-row limit and does not modify the database.
+
+Review missing files in numeric order. Permission failures mean access needs checking before you conclude anything is missing. Either condition, an unknown migration or a failed request produces a nonzero exit code. A successful probe confirms a column exists, not every change in a file. Migration 004 changes a publication only, so check Realtime membership separately in Supabase. Some columns are also created in multiple migrations.
+
 ## Documentation
 
 - [Development roadmap](docs/ROADMAP.md)
