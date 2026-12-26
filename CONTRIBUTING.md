@@ -84,8 +84,6 @@ npm run build
 
 To run one test file, use `npx vitest run src/lib/recurrence.test.ts`. Put tests for plain functions next to the file they test, as `name.test.ts`.
 
-Pull requests from forks can't read this repository's secrets. For now, that makes the CI build step fail with "Your project's URL and API key are required". It isn't caused by your change. If the build passes on your computer, say so in the pull request.
-
 ## A good pull request
 
 - does one thing, and is small enough to read in one sitting
