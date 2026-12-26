@@ -104,9 +104,9 @@ export function parseQuickAdd(
     hasTime = r.start.isCertain("hour");
     dueDate = hasTime ? date.toISOString() : toLocalDateString(date);
     dueText = r.text;
-    text = text.slice(0, r.index) + " " + text.slice(r.index + r.text.length);
-    // Drop a dangling connector left behind: "call mom on" / "pay rent by" / "due".
-    text = text.replace(/\s+(on|by|at|due|for)\s*$/i, " ");
+    // Remove a connector only when it directly introduces the matched date.
+    const beforeDate = text.slice(0, r.index).replace(/\s+(on|by|at|due|for)\s+$/i, "");
+    text = beforeDate + " " + text.slice(r.index + r.text.length);
   }
 
   const title = text.replace(/\s+/g, " ").trim();
