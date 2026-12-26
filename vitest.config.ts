@@ -6,7 +6,7 @@ export default defineConfig({
     environment: "happy-dom",
     globals: true,
     setupFiles: ["./src/test-setup.ts"],
-    exclude: ["tests/e2e/**", "node_modules/**"],
+    exclude: ["tests/e2e/**", "**/node_modules/**", "mobile/**"],
     coverage: {
       provider: "v8",
       reporter: ["text", "lcov"],
