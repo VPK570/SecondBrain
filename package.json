@@ -4,6 +4,7 @@
   "private": true,
   "license": "MIT",
   "scripts": {
+    "db:check": "node scripts/check-migrations.mjs",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
