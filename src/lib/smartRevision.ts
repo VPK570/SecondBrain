@@ -18,23 +18,18 @@ const CONFIDENCE_WEIGHT: Record<string, number> = {
 };
 
 export function computePriorityScore(topic: TopicWithMeta, now: Date): number {
+  // Exam dates are calendar days. Keep today's exam urgent until local midnight.
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
   const daysUntilExam = topic.subject_exam_date
-    ? Math.max(
-        (new Date(topic.subject_exam_date).getTime() - now.getTime()) / 86400000,
-        0.5
-      )
-    : 90;
-
-  const daysSinceReview = topic.last_studied_at
-    ? Math.max(
-        (now.getTime() - new Date(topic.last_studied_at).getTime()) / 86400000,
-        0.5
-      )
-    : 90;
-
-  const urgency = 1 / daysUntilExam;
+    ? (Date.parse(topic.subject_exam_date.slice(0, 10)) - today) / 86400000
+    : NaN;
+  const urgency = daysUntilExam >= 0 ? 1 / Math.max(0.5, daysUntilExam) : 1 / 90;
   const confidenceInv = 1 / (CONFIDENCE_WEIGHT[topic.confidence] + 0.1);
-  const recency = 1 / daysSinceReview;
+  const elapsed = topic.last_studied_at
+    ? Math.max(0, (now.getTime() - Date.parse(topic.last_studied_at)) / 86400000)
+    : Infinity;
+  // Rise from 0 to 1 over a week and approach 2 for long gaps.
+  const recency = 2 - 14 / (7 + elapsed);
 
   return urgency * confidenceInv * recency;
 }
