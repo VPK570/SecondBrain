@@ -1,0 +1,32 @@
+apply plugin: 'com.android.application'
+
+android {
+    namespace = "app.secondbrain.mobile"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "app.secondbrain.mobile"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdk = rootProject.ext.targetSdkVersion
+        // GitHub Actions passes its run number, so a newer build always counts as an update.
+        versionCode = (System.getenv("VERSION_CODE") ?: "1").toInteger()
+        versionName "2.0"
+    }
+    androidResources {
+        // The default pattern drops folders that start with "_", and the web build lives in "_next".
+        ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+        }
+    }
+}
+
+dependencies {
+    implementation "androidx.appcompat:appcompat:$rootProject.ext.androidxAppCompatVersion"
+    implementation "androidx.core:core-splashscreen:$rootProject.ext.coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+}
+
+apply from: 'capacitor.build.gradle'

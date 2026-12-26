@@ -1,0 +1,12 @@
+{
+  "appId": "app.secondbrain.mobile",
+  "appName": "Second Brain",
+  "webDir": "www",
+  "backgroundColor": "#121212",
+  "plugins": {
+    "SystemBars": {
+      "style": "DARK",
+      "initialViewportFitValueHint": "cover"
+    }
+  }
+}

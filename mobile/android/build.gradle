@@ -1,0 +1,30 @@
+// Settings shared by the app and the Capacitor library.
+
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:9.4.1'
+    }
+}
+
+apply from: "variables.gradle"
+
+allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+// One build-tools version for every module, so nothing extra is downloaded.
+subprojects {
+    plugins.withId('com.android.application') { android.buildToolsVersion = '37.0.0' }
+    plugins.withId('com.android.library') { android.buildToolsVersion = '37.0.0' }
+}
+
+task clean(type: Delete) {
+    delete rootProject.buildDir
+}

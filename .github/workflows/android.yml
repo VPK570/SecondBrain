@@ -1,0 +1,109 @@
+name: Android
+
+# Builds the Android app and keeps the APK for 7 days, so nobody needs Android
+# tools on their own computer. See mobile/README.md for how to install it.
+#
+# Repo secrets (pull requests from forks don't get them, and build with placeholders):
+#   NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY
+#   ANDROID_DEBUG_KEYSTORE   Optional, base64. Signs every build with the same key.
+#                            Without it each APK has a new one, and Android then asks
+#                            you to remove the old app before installing the new one.
+# Repo variable (optional):
+#   NEXT_PUBLIC_SITE_URL     The website whose /api the app calls.
+
+on:
+  pull_request:
+    paths:
+      - "mobile/**"
+      - "src/**"
+      - "public/**"
+      - "package.json"
+      - "package-lock.json"
+      - "next.config.mjs"
+      - "tailwind.config.ts"
+      - ".github/workflows/android.yml"
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # The web screens, with the same Node version as the website.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            mobile/package-lock.json
+      - run: npm ci
+      - name: Build the screens
+        run: npm run mobile:web
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL || 'https://placeholder.supabase.co' }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'placeholder' }}
+          NEXT_PUBLIC_SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL || 'https://krishnasecondbrain.vercel.app' }}
+
+      # Capacitor's command needs a newer Node.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Put the screens into the Android project
+        working-directory: mobile
+        run: |
+          npm ci
+          npx cap sync android
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+          cache-dependency-path: |
+            mobile/android/**/*.gradle
+            mobile/android/gradle/wrapper/gradle-wrapper.properties
+      - name: Install the Android platform
+        run: |
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          (yes || true) | "$sdk" --licenses > /dev/null
+          "$sdk" "platforms;android-37.0" "build-tools;37.0.0" > /dev/null
+
+      - name: Use the same signing key every time
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_DEBUG_KEYSTORE }}
+        run: |
+          if [ -z "$KEYSTORE" ]; then
+            echo "::notice::ANDROID_DEBUG_KEYSTORE is not set, so this APK can't be installed over an older one."
+            exit 0
+          fi
+          mkdir -p ~/.android
+          base64 --decode <<< "$KEYSTORE" > ~/.android/debug.keystore
+
+      - name: Build the APK
+        working-directory: mobile/android
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+
+      - run: mv mobile/android/app/build/outputs/apk/debug/app-debug.apk second-brain.apk
+      # Not zipped, so a phone can open the download directly. The file name is the artifact's name.
+      - uses: actions/upload-artifact@v7
+        with:
+          path: second-brain.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 7

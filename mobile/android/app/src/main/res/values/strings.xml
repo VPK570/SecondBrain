@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Second Brain</string>
+    <string name="pause_name">Second Brain scroll pause</string>
+    <string name="pause_description">Shows a short pause when you open an app you picked, such as Instagram. It only learns that one of those apps opened. It cannot read your screen, and nothing leaves your phone.</string>
+    <string name="widget_now_name">Now and next</string>
+    <string name="widget_now_about">What is on now, the time left and what is next</string>
+    <string name="widget_habits_name">Habits today</string>
+    <string name="widget_habits_about">How many habits are done today and which are left</string>
+    <string name="widget_add_name">Quick add</string>
+    <string name="widget_add_about">Opens the app ready to write something down</string>
+    <string name="widget_now_empty">Nothing on right now</string>
+    <string name="widget_open">Tap to open Second Brain</string>
+    <string name="widget_habits_empty">Habits today</string>
+    <string name="widget_add_label">Add</string>
+</resources>
