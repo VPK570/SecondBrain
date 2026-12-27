@@ -33,6 +33,7 @@ export interface PhoneToolsPlugin {
   getPauseConfig(): Promise<PauseConfig>;
   setPauseConfig(o: PauseConfig): Promise<void>;
   getUsage(o: { from: number; to: number }): Promise<{ apps: AppUsage[] }>;
+  saveFile(o: { name: string; type: string; text: string }): Promise<{ saved: boolean }>;
   listen(): Promise<{ text: string }>;
   stopListening(): Promise<void>;
   speak(o: { text: string }): Promise<void>;

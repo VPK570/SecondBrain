@@ -20,15 +20,22 @@ import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.provider.Settings;
 import android.webkit.CookieManager;
+import androidx.activity.result.ActivityResult;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
+import java.io.File;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -405,6 +412,54 @@ public class PhoneToolsPlugin extends Plugin {
             names.computeIfAbsent(r.activityInfo.packageName, pkg -> String.valueOf(r.activityInfo.applicationInfo.loadLabel(pm)));
         }
         return names;
+    }
+
+    // Saving a file. A web view can't download something the page itself made.
+
+    @PluginMethod
+    public void saveFile(PluginCall call) {
+        try {
+            Files.write(waitingFile().toPath(), call.getString("text", "").getBytes(StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            call.reject("There is no room on the phone for this file.", "storage");
+            return;
+        }
+        // Android keeps the call while the user picks a place, and refuses a big one.
+        call.getData().remove("text");
+        Intent pick = new Intent(Intent.ACTION_CREATE_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType(call.getString("type", "text/plain"))
+            .putExtra(Intent.EXTRA_TITLE, call.getString("name", "second-brain.txt"));
+        try {
+            startActivityForResult(call, pick, "placePicked");
+        } catch (ActivityNotFoundException e) {
+            waitingFile().delete();
+            call.reject("This phone has no app to save files with.", "missing");
+        }
+    }
+
+    @ActivityCallback
+    private void placePicked(PluginCall call, ActivityResult result) {
+        Uri place = result.getData() == null ? null : result.getData().getData();
+        execute(() -> {
+            String problem = null;
+            if (place != null) {
+                try (OutputStream out = getContext().getContentResolver().openOutputStream(place, "wt")) {
+                    Files.copy(waitingFile().toPath(), out);
+                } catch (IOException | RuntimeException e) {
+                    problem = "The file couldn't be saved there. Try another folder.";
+                }
+            }
+            waitingFile().delete();
+            // Null if Android closed the app while the user was choosing. The file is saved all the same.
+            if (call == null) return;
+            if (problem != null) call.reject(problem, "failed");
+            else call.resolve(new JSObject().put("saved", place != null));
+        });
+    }
+
+    private File waitingFile() {
+        return new File(getContext().getCacheDir(), "saving");
     }
 
     // Voice and touch

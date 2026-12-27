@@ -23,9 +23,6 @@ export { nativeRedirectUrl, signInWithGoogleNative } from "./auth";
 export { isNative } from "./platform";
 export * from "./types";
 
-/** How long the Snooze button in a notification waits. */
-export const SNOOZE_MINUTES = 10;
-
 /**
  * Replaces all reminders on the phone. Keep an unfinished item in the list
  * after its time has passed: that is how the phone knows that its notification,
@@ -48,19 +45,26 @@ export async function setHabits(habits: HabitsInfo): Promise<void> {
   await ask(undefined, (phone) => phone.setHabits(habits));
 }
 
+/** Set when signing out, so a change on its way to the phone can't bring the reminders back. */
+let cleared = false;
+
 /**
  * Works out the reminders, the Now line and the habits, and sends all three to
  * the phone. Only call it with lists that have loaded: with an empty list the
  * phone forgets every reminder.
  */
 export async function syncPhone(input: PlanInput): Promise<void> {
-  if (!isNative()) return;
+  if (!isNative() || cleared) return;
   const [now = null, ...later] = planLine(input);
   await Promise.all([syncReminders(planReminders(input)), setNow(now, later), setHabits(planHabits(input))]);
 }
 
-/** Forgets the reminders, the Now line, the habits and unread button presses. Call it when signing out. */
+/**
+ * Forgets the reminders, the Now line, the habits and unread button presses.
+ * Call it when signing out: syncPhone() then does nothing until the next page load.
+ */
 export async function clearPhone(): Promise<void> {
+  cleared = true;
   await ask(undefined, (phone) => phone.clear());
 }
 
@@ -143,6 +147,15 @@ export async function setPauseConfig(config: PauseConfig): Promise<void> {
 /** Screen time per app between two moments, most used first. Empty without usage access. */
 export async function getUsage(fromMs: number, toMs: number): Promise<AppUsage[]> {
   return ask([], async (phone) => (await phone.getUsage({ from: fromMs, to: toMs })).apps);
+}
+
+/**
+ * Asks where to save a text file, and saves it. False if the user changed their
+ * mind. In the app it throws an Error whose message can be shown to the user.
+ */
+export async function saveFile(name: string, type: string, text: string): Promise<boolean> {
+  if (!isNative()) return false;
+  return (await insist((phone) => phone.saveFile({ name, type, text }))).saved;
 }
 
 /**
