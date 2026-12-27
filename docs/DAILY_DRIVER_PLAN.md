@@ -1,5 +1,7 @@
 # Second Brain → daily driver: agent-executable plan
 
+> **Finished.** Tasks T1 to T15 were merged in [#18](https://github.com/VPK570/SecondBrain/pull/18). This page is kept for reference, because commit messages mention the task numbers. For what comes next, see the [roadmap](ROADMAP.md).
+
 Stack: Next.js 14 App Router, Supabase (Postgres + RLS + Auth), SWR, Tailwind, PWA via `@ducanh2912/next-pwa`, deployed on Vercel. AI: Gemini (`GEMINI_API_KEY` already in `.env.example`).
 
 ## Rules for every agent (paste this into each task)

@@ -1,111 +1,43 @@
-# Development Roadmap
+# Roadmap
 
-## Priority Phases (Build Now)
+A short, honest list of where things stand. There are no dates, because this is a one-person project. For details, or to suggest something, see the [open issues](https://github.com/VPK570/SecondBrain/issues).
 
-### Phase 1: Foundation & Auth
-- [x] Connect Supabase client and configure environment variables.
-- [x] Build `/login` page with Google OAuth.
-- [x] Set up database tables (`projects`, `tasks`, `inbox_items`) with Row Level Security.
+## Works today
 
-### Phase 2: Core Layouts (Obsidian Grove UI)
-- [x] Implement desktop layout: persistent sidebar, top command bar (`Cmd+K`), and responsive shell.
-- [x] Implement mobile layout: bottom navigation, quick capture sheet, and More hub.
-- [x] Build shared components: Sidebar, TopBar, MobileNav, BottomSheet, CaptureSheet, CommandPalette, StreamItem.
+- Sign-in with Google or an email link, with each person's data kept separate
+- Inbox and quick capture, by typing or voice, also offline
+- AI sorting, with a Review page for uncertain tasks
+- Today page with a daily brief, calendar events and habits
+- Tasks with repeats, checklists, priorities and estimates
+- Projects with a board, a list and notes
+- Habits, study tracker and simple statistics
+- Google Calendar: tasks go to your calendar, and your events show on Today
+- Push notifications with quiet hours
+- JSON export and encrypted weekly backups
 
-### Phase 3: Tasks & Projects (The Backbone)
-- [x] Build the Project CRUD interface (`/projects`).
-- [x] Implement the Kanban board (`To Do`, `In Progress`, `Done`) with drag-and-drop.
-- [x] Build orphan task handling (global to-dos outside projects).
-- [x] Connect pages to Supabase (fetch real projects/tasks).
+## Being worked on
 
-### Phase 4: The AI Brain Dump Pipeline
-- [ ] Create the global input parsing API route (`/api/brain-dump`).
-- [ ] Configure Gemini structured JSON output for task extraction and project matching.
-- [ ] Build the "Unsure Pile" (`/review`) UI for ambiguous AI classifications.
+These touch most screens, so please ask in an issue before you change them.
 
-### Phase 5: Integrations & Polish
-- [x] Integrate Google Calendar API for automatic deadline syncing.
-- [x] Integrate @blocknote/react block editor for task detail views.
-- [x] Finalize @ducanh2912/next-pwa manifest and offline caching rules.
-- [x] Add PWA icon and maskable manifest entry.
+- New look and navigation, including a light theme
+- Clear messages when something can't load, instead of an empty list
+- A calendar page where you can add and move events
+- A notes page with search
+- An Android app with reminders that work offline
 
----
+## Maybe later
 
-## Future Phases (Add Later)
+- Importing from other task apps
+- More export formats
+- More languages, and dates in your own format
+- Tags
+- Reading list and learning goals
 
-### Phase 6: Todo Module
-- [ ] Build standalone todo list (`/todos`) — independent of projects.
-- [ ] Quick-add input with natural language date parsing ("tomorrow", "next Friday").
-- [ ] Recurring todos (daily, weekly, monthly).
-- [ ] Tags and filtering.
-- [ ] API route + Supabase integration.
-- [ ] Database table: `todos`.
+## Not planned for now
 
-### Phase 7: Notes Module
-- [ ] Build Notion-style note editor (`/notes`) using @blocknote/react.
-- [ ] Folder hierarchy for organizing notes.
-- [ ] Tags, pinning, and full-text search.
-- [ ] `/notes/[id]` detail view with block editor.
-- [ ] Database tables: `notes`, `folders`.
+- Money tracking
+- An iPhone app. The web app can be added to the Home Screen instead
 
-### Phase 8: Ideation Enhancement
-- [ ] Build brain dump capture flow (`/ideas`).
-- [ ] AI parses raw text into structured tasks, notes, or todos.
-- [ ] Confidence scoring and review UI.
-- [ ] One-click accept/move/dismiss for AI suggestions.
-- [ ] Database table: `ideas`.
-- [ ] Depends on: Phase 4 (Gemini), Phase 6 (Todos), Phase 7 (Notes).
+## How the database is documented
 
-### Phase 9: Life & Learning Tracking
-- [x] Build habit tracker (`/habits`) with daily check-in grid.
-- [x] Streak counting and visual progress.
-- [ ] Learning goals with progress bars (`/life/learning`).
-- [ ] Reading list (books, articles, videos, podcasts).
-- [ ] Analytics integration (habit charts, learning progress).
-- [x] Database tables: `habits`, `habit_logs`.
-
-### Phase 10: Money Tracking
-- [ ] Build income/expenses tracker (`/money`).
-- [ ] Category breakdown with monthly budgets.
-- [ ] Transaction history with filters and search.
-- [ ] Monthly/yearly financial summary charts.
-- [ ] Recurring transactions support.
-- [ ] Database tables: `transactions`, `budgets`.
-
-### Phase 11: AI Assistant
-- [ ] Build AI chat interface (`/assistant`).
-- [ ] Daily brief: tasks due, habits remaining, spending summary.
-- [ ] Natural language input: "Add task to review paper by Friday".
-- [ ] Smart suggestions based on patterns and history.
-- [ ] Proactive nudges for overdue items and habit streaks.
-- [ ] Context from all modules (tasks, notes, habits, money).
-- [ ] Database table: `assistant_conversations`.
-- [ ] Depends on: Phase 4, Phases 6-10.
-
-### Phase 12: Study Tracker
-- [x] Build subject management with exam dates and color coding.
-- [x] Hierarchical topic tree with confidence tracking (not_started/weak/medium/strong).
-- [x] Study session logging with duration, topic selection, and notes.
-- [x] Smart revision priority scoring (exam urgency × confidence × recency).
-- [x] Assessment tracking (quiz/test/midterm/final) with inline mark entry.
-- [x] Assignment management with priority, due dates, and status filtering.
-- [x] Database tables: `subjects`, `topics`, `study_sessions`, `session_topics`, `assessments`, `assignments`.
-
----
-
-## Phase Dependencies
-
-```
-Phase 1 (Auth/DB) ✅
-  └─→ Phase 2 (Layouts) ✅
-       └─→ Phase 3 (Tasks/Projects) ✅
-            └─→ Phase 4 (AI Brain Dump)
-                 └─→ Phase 5 (Integrations)
-                      ├─→ Phase 6 (Todos)
-                      ├─→ Phase 7 (Notes)
-                      │    └─→ Phase 8 (Ideation Enhancement)
-                      ├─→ Phase 9 (Life & Learning) ✅ habits done
-                      │    └─→ Phase 12 (Study Tracker) ✅
-                      ├─→ Phase 10 (Money)
-                      └─→ Phase 11 (Assistant) ← needs all modules
-```
+[`docs/migrations`](migrations) is the source of truth for the tables. The [plan for tasks T1 to T15](DAILY_DRIVER_PLAN.md), which some commit messages mention, is finished and kept for reference.

@@ -1,6 +1,6 @@
 # Supabase Database Schema
 
-> **Legacy reference:** This file predates the numbered migrations. Use [`docs/migrations`](migrations) as the source of truth.
+> **Don't build from this file.** The numbered files in [`docs/migrations`](migrations) are the source of truth for the database. This page is older than most of them and is kept only for its history. It misses tables that the app uses today, such as `inbox_items`, `user_settings`, `user_secrets`, `ai_usage`, `daily_briefs` and `push_subscriptions`. It also lists "future" tables that were built differently or never built.
 
 ## Current Tables (Phase 1-5)
 

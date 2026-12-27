@@ -2,7 +2,31 @@
   "name": "second-brain",
   "version": "0.1.0",
   "private": true,
+  "description": "Open-source second brain: tasks, inbox, habits, study and Google Calendar in one app, with voice and AI capture. Next.js + Supabase, self-hostable.",
+  "keywords": [
+    "second-brain",
+    "task-manager",
+    "todo-app",
+    "habit-tracker",
+    "study-tracker",
+    "productivity",
+    "personal-knowledge-management",
+    "pwa",
+    "self-hosted",
+    "google-calendar",
+    "nextjs",
+    "supabase"
+  ],
+  "homepage": "https://krishnasecondbrain.vercel.app",
+  "bugs": {
+    "url": "https://github.com/VPK570/SecondBrain/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/VPK570/SecondBrain.git"
+  },
   "license": "MIT",
+  "author": "VPK570",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
