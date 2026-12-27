@@ -8,7 +8,7 @@
 
 ## Which migration must be run first?
 
-<!-- For example docs/migrations/017_example.sql, or "none". It has to be run before this is merged. -->
+<!-- For example docs/migrations/022_example.sql, or "none". It has to be run before this is merged. -->
 
 ## Checklist
 

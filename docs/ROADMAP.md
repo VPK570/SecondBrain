@@ -5,25 +5,21 @@ A short, honest list of where things stand. There are no dates, because this is 
 ## Works today
 
 - Sign-in with Google or an email link, with each person's data kept separate
-- Inbox and quick capture, by typing or voice, also offline
-- AI sorting, with a Review page for uncertain tasks
-- Today page with a daily brief, calendar events and habits
+- One box behind the **+** for tasks, notes, events, changes and questions, by typing or voice
+- Today page with the current task, what comes next, and morning and evening check-ins
+- Calendar with your tasks and Google Calendar events, where you can add and move both
 - Tasks with repeats, checklists, priorities and estimates
-- Projects with a board, a list and notes
-- Habits, study tracker and simple statistics
-- Google Calendar: tasks go to your calendar, and your events show on Today
-- Push notifications with quiet hours
+- Projects with a board and notes
+- Notes, and a search across everything
+- Habits, a focus timer, study tracker and a page of what you finished
+- Dark and light theme
+- Android app with reminders that work offline, widgets, a scroll pause and screen time
+- Notifications on the website, with quiet hours
 - JSON export and encrypted weekly backups
 
-## Being worked on
+## Next
 
-These touch most screens, so please ask in an issue before you change them.
-
-- New look and navigation, including a light theme
-- Clear messages when something can't load, instead of an empty list
-- A calendar page where you can add and move events
-- A notes page with search
-- An Android app with reminders that work offline
+The big rewrite has just gone live, so the first job is finding out what doesn't work well in daily use. [Bug reports](https://github.com/VPK570/SecondBrain/issues/new/choose) help most, above all from Android phones other than Samsung.
 
 ## Maybe later
 

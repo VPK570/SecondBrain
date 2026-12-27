@@ -23,15 +23,15 @@ Look at the issues labelled [good first issue](https://github.com/VPK570/SecondB
 
 For anything bigger than a small fix, open an issue first. It saves you from writing something that doesn't fit.
 
-The screens, navigation, styling and calendar are being rewritten right now. Please ask in an issue before you change those.
-
 ## Set up
 
 1. Fork the repository and clone your fork.
 2. Use Node.js 22. With nvm, run `nvm install`, which reads `.nvmrc`.
 3. Follow the [quick start](README.md#quick-start). Use a separate Supabase project for development, not the one with your real tasks.
 
-You can run the unit tests without a Supabase project.
+You can run the unit tests and the browser tests without a Supabase project.
+
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how the code fits together, including the shared pieces that every screen is made of. Read it before you change a screen.
 
 ## Branches and commits
 
@@ -61,11 +61,11 @@ Migrations are run by hand before the code is merged, so say in your pull reques
 
 **Write through `runMutation`.** When Row Level Security blocks a write, Supabase returns no error, only an empty result. [`runMutation`](src/lib/mutate.ts) catches that, undoes the change on screen and shows a message. End each write with `.select()` so it has something to check. For tasks and habits, use the functions in `src/lib/taskActions.ts` and `src/lib/habitActions.ts`.
 
-**Don't loop over a `Set` or `Map` directly.** TypeScript targets ES5 here, so `for…of` and spread on them fail the type check with error TS2802. Use `Array.from()` first.
+**Pages must also work inside the Android app.** Its screens are plain files without a server, so a page can't read cookies, load data on the server or redirect. Call our API with `apiFetch`, never with a bare `fetch("/api/…")`.
 
 **Be careful with dates.** `tasks.due_date` stores an all-day date as midnight UTC. Use `isAllDayValue()` from `src/lib/recurrence.ts` to tell all-day and timed dates apart, and `parseLocalDate()` instead of `new Date("YYYY-MM-DD")`, which can land on the wrong day.
 
-**End-to-end tests write real data.** They create a test user and add rows in whichever Supabase project `.env.local` points to. Use your own test project.
+**Browser tests use a pretend database.** It is in `tests/e2e/fake`, with sample data and a clock that stands still. If your change asks the database for something new, teach the pretend one about it.
 
 **Keep secrets on the server.** Never give a secret key a `NEXT_PUBLIC_` name, and never commit `.env.local`.
 
@@ -81,6 +81,13 @@ npm run build
 ```
 
 `npm run build` needs the two Supabase values in `.env.local`.
+
+If you changed a screen, run the browser tests too. GitHub runs them on your pull request and keeps a screenshot of every page.
+
+```bash
+npx playwright install chromium   # once
+npm run test:e2e
+```
 
 To run one test file, use `npx vitest run src/lib/recurrence.test.ts`. Put tests for plain functions next to the file they test, as `name.test.ts`.
 

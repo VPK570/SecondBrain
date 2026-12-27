@@ -2,7 +2,7 @@
   "name": "second-brain",
   "version": "0.1.0",
   "private": true,
-  "description": "Open-source second brain: tasks, inbox, habits, study and Google Calendar in one app, with voice and AI capture. Next.js + Supabase, self-hostable.",
+  "description": "Open-source second brain: tasks, calendar, notes, habits and study in one app, for the web and Android. Next.js + Supabase, self-hostable.",
   "keywords": [
     "second-brain",
     "task-manager",
