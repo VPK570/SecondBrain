@@ -107,6 +107,9 @@ describe("POST /api/ai/assist", () => {
     expect(res.status).toBe(502);
     expect(await res.json()).toEqual({ error: "The AI couldn't answer just now", reason: "failed" });
 
+    generate.mockRejectedValue(Object.assign(new Error("overloaded"), { status: 503 }));
+    expect(await (await ask({ text: "x" })).json()).toMatchObject({ reason: "busy" });
+
     generate.mockReset();
     state.tasksError = { message: "boom" };
     expect((await ask({ text: "x" })).status).toBe(502);

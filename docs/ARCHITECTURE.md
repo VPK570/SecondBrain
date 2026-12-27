@@ -89,7 +89,7 @@ A task with a deadline is also an event in Google Calendar, named `[SB] …`. Wh
 
 ## The box behind the +
 
-`src/lib/smart/` understands simple sentences on the device: new tasks, notes and events, changes to what is there, and questions such as "when am I free?". It works offline and costs nothing. Only what it can't work out goes to `POST /api/ai/assist`.
+`src/lib/smart/` understands simple sentences on the device: new tasks, notes and events, changes to what is there, and questions such as "when am I free?". It works offline and costs nothing. Only what it can't work out goes to `POST /api/ai/assist`. That includes several things in one go, which `split.ts` spots without needing commas. If the AI can't be reached, the app saves the parts itself, as long as each of them is something new.
 
 The model never changes anything. It describes a plan with stand-in ids (`t1`, `e2`), and `normalizeAssist()` in `src/lib/ai/assist.ts` drops whatever isn't allowed or isn't in the list the server made. The box asks first when a plan deletes something, changes several things, or touches something the person didn't name. Titles and notes are data, never instructions.
 

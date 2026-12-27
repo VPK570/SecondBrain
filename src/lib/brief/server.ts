@@ -109,7 +109,7 @@ export async function generateBriefWithAi(facts: BriefFacts): Promise<Brief> {
   const response = await geminiClient().models.generateContent({
     model: geminiModel(),
     contents: [{ role: "user", parts: [{ text: buildBriefPrompt(facts) }] }],
-    config: { responseMimeType: "application/json", responseJsonSchema: BRIEF_SCHEMA, temperature: 0.4 },
+    config: { responseMimeType: "application/json", responseJsonSchema: BRIEF_SCHEMA },
   });
   let raw: unknown = null;
   try {

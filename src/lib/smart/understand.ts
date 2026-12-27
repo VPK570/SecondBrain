@@ -4,7 +4,8 @@ import * as chrono from "chrono-node";
 import { answerQuestion, isQuestion } from "./answer";
 import { readChange, saveAsNew, startsLikeChange } from "./change";
 import { capital, notePlan, taskPlan } from "./save";
-import type { SmartContext, SmartPlan, UnclearPlan } from "./types";
+import { splitThings } from "./split";
+import type { NewThing, SavePlan, SmartContext, SmartPlan, UnclearPlan } from "./types";
 import { prepare } from "./when";
 
 /** Anything longer was pasted, and is something to keep rather than something to do. */
@@ -31,6 +32,7 @@ function isSeveral(text: string, ctx: SmartContext): boolean {
   return chrono.parse(prepare(text, ctx.now), ctx.now, { forwardDate: true }).length > 1;
 }
 
+const SEVERAL = "That sounds like more than one thing";
 const THINKING: UnclearPlan = { kind: "unclear", title: "I'm not sure what you mean", lines: [], options: [], askAi: true };
 
 /** "note: …", "idea …", "task: …", "event: …" */
@@ -83,6 +85,9 @@ export function understand(input: string, ctx: SmartContext): SmartPlan | null {
   const maybe = bare !== text && /\?$/.test(text);
   const asking = !asked && !wish && isQuestion(text);
 
+  // Before anything is changed: "finish the sheet and call mom" is more than finishing the sheet.
+  if (!asking && !isQuestion(bare) && splitThings(text, ctx.now).length > 1) return { ...THINKING, title: SEVERAL };
+
   const mayChange = !wish && !isQuestion(bare);
   if (mayChange && !ctx.ready.tasks && startsLikeChange(bare)) {
     return { ...THINKING, title: "I can't see your tasks yet", lines: ["They haven't loaded, so I can't change them. Try again in a moment."], options: [saveAsNew(text, ctx)], askAi: false };
@@ -99,7 +104,7 @@ export function understand(input: string, ctx: SmartContext): SmartPlan | null {
       answerQuestion(text, ctx) ?? { ...THINKING, title: "I don't know that one", lines: ["Ask me about your day, your tasks, your free time or your notes."], question: true }
     );
   }
-  if (isSeveral(text, ctx) && !wish) return { ...THINKING, title: "That sounds like more than one thing" };
+  if (isSeveral(text, ctx) && !wish) return { ...THINKING, title: SEVERAL };
   if (wish) return wish;
 
   const plan = taskPlan(text, ctx);
@@ -115,6 +120,22 @@ export function understand(input: string, ctx: SmartContext): SmartPlan | null {
   }
   if (isFact(text) && !thing.due_date) return notePlan(capital(text));
   return plan;
+}
+
+/**
+ * Several new things without help from the AI. Null when it is one thing, or when
+ * a part isn't something new: changing things on half an understanding is worse than asking.
+ */
+export function splitPlan(input: string, ctx: SmartContext): SavePlan | null {
+  const parts = splitThings(plainWords(input.trim()).text, ctx.now);
+  if (parts.length < 2) return null;
+  const things: NewThing[] = [];
+  for (const part of parts) {
+    const plan = understand(part, ctx);
+    if (plan?.kind !== "save") return null;
+    things.push(...plan.things);
+  }
+  return { kind: "save", things };
 }
 
 /** What to keep the words as when the user, not the box, decides. */

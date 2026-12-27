@@ -4,6 +4,15 @@ What has changed in Second Brain, newest first. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Changed
+
+- Say or type several things in one go, and each is saved on its own, also without commas. If the AI can't be reached, the app splits them itself.
+- On Android, listening no longer stops at a short pause, if the phone's speech service allows it.
+
+### Fixed
+
+- Everything that uses AI works again: the **+** box, voice on the website, sorting the Inbox and the daily brief.
+
 ## 2026-12-27
 
 A new look, faster loading and an Android app ([#33](https://github.com/VPK570/SecondBrain/pull/33)). Run migrations 017 to 021 before deploying it.
