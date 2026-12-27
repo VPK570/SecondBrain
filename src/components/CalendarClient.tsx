@@ -7,7 +7,7 @@ import { Chip, Empty, IconButton, LoadState, Page, PageTop, Row, Section, Segmen
 import { AllDayRow } from "@/components/calendar/AllDayRow";
 import { CalendarNotice } from "@/components/calendar/CalendarNotice";
 import { DayPicker, dayName } from "@/components/calendar/DayPicker";
-import { useIsWide } from "@/components/calendar/hooks";
+import { useIsWide } from "@/lib/useIsWide";
 import { HourGrid } from "@/components/calendar/HourGrid";
 import { ItemSheet, type SheetSubject } from "@/components/calendar/ItemSheet";
 import { SlotSheet } from "@/components/calendar/SlotSheet";

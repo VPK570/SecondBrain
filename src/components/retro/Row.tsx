@@ -17,6 +17,8 @@ export interface RowProps {
   onToggle?: () => void;
   /** Tapping the title. */
   onOpen?: () => void;
+  /** One line, for a list seen at a glance. */
+  dense?: boolean;
   className?: string;
 }
 
@@ -26,15 +28,15 @@ export function Row({ className, ...row }: RowProps) {
   return <RowBody {...row} className={clsx("-mx-1.5", className)} />;
 }
 
-function RowBody({ kind, title, sub, at, done, onToggle, onOpen, className }: RowProps) {
+function RowBody({ kind, title, sub, at, done, onToggle, onOpen, dense, className }: RowProps) {
   const text = (
     <>
       <span
-        className={clsx("block break-words text-row", done && "text-dim line-through decoration-2")}
+        className={clsx("block text-row", dense ? "truncate" : "break-words", done && "text-dim line-through decoration-2")}
       >
         {title}
       </span>
-      {sub && <span className="block text-sub text-dim">{sub}</span>}
+      {sub && !dense && <span className="block text-sub text-dim">{sub}</span>}
     </>
   );
 
@@ -42,7 +44,9 @@ function RowBody({ kind, title, sub, at, done, onToggle, onOpen, className }: Ro
     <div
       className={clsx(
         kinds[kind].className,
-        "grid min-h-[56px] grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-2.5 px-1.5 py-0.5",
+        "grid items-center px-1.5",
+        dense && !onToggle ? "grid-cols-[20px_minmax(0,1fr)_auto]" : "grid-cols-[44px_minmax(0,1fr)_auto]",
+        dense ? "min-h-[44px] gap-1.5" : "min-h-[56px] gap-2.5 py-0.5",
         className
       )}
     >
@@ -64,8 +68,8 @@ function RowBody({ kind, title, sub, at, done, onToggle, onOpen, className }: Ro
           </span>
         </button>
       ) : (
-        <span aria-hidden="true" className="grid h-11 w-11 place-items-center">
-          <span className="h-[30px] w-2 bg-kind" />
+        <span aria-hidden="true" className={clsx("grid h-11 place-items-center", !dense && "w-11")}>
+          <span className={clsx("h-[30px] w-2 bg-kind", dense && "justify-self-start")} />
         </span>
       )}
       {onOpen ? (

@@ -12,6 +12,7 @@ interface Drawing {
 }
 
 const POTTO = { a: "#5be08a", b: "#2fae5e", c: "#ff9ad5" };
+const FIRE = { a: "#ff6a4d", b: "#7a4a2a", c: "#ffc42e" };
 
 const drawings = {
   tikk: {
@@ -37,6 +38,27 @@ const drawings = {
   potto2: {
     ...POTTO,
     rows: [".....kkk", "....kfff", "....kffw", ".kkkkfff", ".kggkkkk", "..kggggg", "kkkkkkkk", "kaaaaaaa", "kbbbbbbb", ".kaakkaa", ".kaakkaa", ".kccaaaa", ".kaaaakk", "..kaaaaa", "..kbbbbb", "..kkkkkk"],
+  },
+  // Tikk with closed eyes, resting by the fire while you focus.
+  tikkRest: {
+    a: "#ffc42e",
+    b: "#d9930f",
+    c: "#ff6a4d",
+    rows: ["..k.....", ".kwk....", ".kwkkkkk", ".kaaaaaa", "kaaaaaaa", "kaaaaaaa", "kaaaaaaa", "kakkkaaa", "kaaaaaaa", "kaccaaaa", "kaccaakk", "kbaaaaaa", ".kbaaaaa", ".kbbaaaa", ".kbkkkkk", ".kkk...."],
+  },
+  // The campfire, from embers to a blaze. Here a is flame, b wood, c the hot middle.
+  fire1: {
+    ...FIRE,
+    b: "#5b3822",
+    rows: ["................", "................", "................", "................", "................", "................", "................", "................", "................", ".......a........", "......aaa.......", ".....aaccaa.....", ".....accwca.....", "bbbabbbaabbbabbb", ".bbb.babbab.bbb.", "bbb...bbbb...bbb"],
+  },
+  fire2: {
+    ...FIRE,
+    rows: ["................", "................", "................", "................", ".......a........", ".......aa..a....", "....a.aaa.aa....", "....aaaaaaa.....", "...aaaccaaaaa...", "...aaccccacaa...", "...aaccwccccaa..", "...aacwwwwcca...", "....aaccwccaa...", "bbbbbbbbbbbbbbbb", ".bbb.bbbbbb.bbb.", "bbb...bbbb...bbb"],
+  },
+  fire3: {
+    ...FIRE,
+    rows: ["......a.........", "......aa....a...", "..a..aaa...aa...", "..aa.aaaa..a....", "..aaaacaaaaa.a..", "...aaccaaaaaaa..", "..aaacccaacaaa..", ".aaaccccccccaaa.", ".aaccwcccwccaaa.", ".aaccwwcwwwccaa.", ".aaacwwwwwwccaa.", "..aaccwwwwccaa..", "...aaccwwccaa...", "bbbbbbbbbbbbbbbb", ".bbb.bbbbbb.bbb.", "bbb...bbbb...bbb"],
   },
   scribb: {
     a: "#ff9ad5",

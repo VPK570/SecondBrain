@@ -24,13 +24,13 @@ describe("Mon", () => {
   it("draws every creature on a 16 by 16 grid", () => {
     render(
       <>
-        {(["tikk", "tock", "potto0", "potto1", "potto2", "scribb"] as const).map((name) => (
+        {(["tikk", "tikkRest", "tock", "potto0", "potto1", "potto2", "scribb", "fire1", "fire2", "fire3"] as const).map((name) => (
           <Mon key={name} name={name} />
         ))}
       </>
     );
     const creatures = Array.from(container.querySelectorAll("svg"));
-    expect(creatures).toHaveLength(6);
+    expect(creatures).toHaveLength(10);
     creatures.forEach((svg) => {
       const bars = Array.from(svg.querySelectorAll("rect"));
       expect(bars.length).toBeGreaterThan(20);

@@ -48,6 +48,10 @@ const config: Config = {
         late: { DEFAULT: c("late"), fg: c("on-late") },
         coral: c("coral"),
         "on-fill": c("on-fill"),
+        ground: c("ground"),
+        ray: { DEFAULT: c("ray"), 2: c("ray-2") },
+        soil: c("soil"),
+        glow: c("glow"),
 
         // ── Older names, still used by screens that were not restyled ──────
         background: c("bg"),
@@ -224,6 +228,8 @@ const config: Config = {
         hop: "hop 0.6s ease-out, bob 1.1s steps(2) 0.6s infinite",
         "hop-once": "hop 0.6s ease-out",
         "mic-pulse": "mic-pulse 0.8s steps(2) infinite",
+        flicker: "flicker 0.5s steps(1) infinite",
+        "star-out": "star-out 0.8s steps(4)",
         "pixel-in": "pixel-in 0.2s steps(4)",
         "slide-in-right": "slide-in-right 0.3s ease-out",
         "slide-out-right": "slide-out-right 0.3s ease-in",
@@ -240,6 +246,8 @@ const config: Config = {
           "75%": { transform: "translateY(-9px)" },
         },
         "mic-pulse": { "50%": { transform: "scale(0.88)" } },
+        flicker: { "50%": { transform: "scaleX(-1)" } },
+        "star-out": { from: { transform: "scale(4)" } },
         "pixel-in": { from: { opacity: "0.2", transform: "translateY(12px)" } },
         "sheet-up": { from: { transform: "translateY(105%)" } },
         "slide-in-right": {

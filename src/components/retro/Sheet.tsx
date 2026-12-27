@@ -4,10 +4,7 @@ import { useEffect, useId, useRef, useState, type PointerEvent, type ReactNode, 
 import { createPortal } from "react-dom";
 import clsx from "clsx";
 import { IconButton } from "./Button";
-import { registerSheet } from "./sheetHistory";
-
-const FOCUSABLE =
-  'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [contenteditable="true"], [tabindex]:not([tabindex="-1"])';
+import { useDialog } from "./useDialog";
 
 const SLIDE_MS = 220;
 
@@ -47,37 +44,7 @@ export function Sheet({ open, onClose, title, full, initialFocus, children }: Sh
     return () => clearTimeout(timer);
   }, [open]);
 
-  useEffect(() => {
-    if (!open) return;
-    const panel = panelRef.current;
-    const before = document.activeElement as HTMLElement | null;
-    if (!panel?.contains(before)) (initialFocus?.current ?? panel)?.focus({ preventScroll: true });
-
-    const sheet = registerSheet(() => onCloseRef.current());
-
-    function onKeyDown(event: KeyboardEvent) {
-      if (!sheet.isTop() || event.defaultPrevented) return;
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onCloseRef.current();
-      }
-      if (event.key !== "Tab" || !panel) return;
-      const all = panel.querySelectorAll<HTMLElement>(FOCUSABLE);
-      if (!all.length) return event.preventDefault();
-      const active = document.activeElement;
-      const edge = event.shiftKey ? all[0] : all[all.length - 1];
-      if (active === edge || active === panel || !panel.contains(active)) {
-        event.preventDefault();
-        (event.shiftKey ? all[all.length - 1] : all[0]).focus();
-      }
-    }
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("keydown", onKeyDown);
-      sheet.release();
-      if (before?.isConnected) before.focus({ preventScroll: true });
-    };
-  }, [open, initialFocus]);
+  useDialog(panelRef, open, onClose, initialFocus);
 
   // Dragging works from the title row, so the content below can scroll.
   function onPointerDown(event: PointerEvent) {
