@@ -18,6 +18,11 @@ export const test = base.extend<Fixtures>({
       const server = new FakeServer();
       await server.attach(context, baseURL!);
       await server.signIn(context, baseURL!);
+      // Requests of a service worker would get around the pretend server. Playwright only
+      // blocks half of it, which breaks the script that starts it, so act like a browser without.
+      await context.addInitScript(() => {
+        delete (Navigator.prototype as { serviceWorker?: unknown }).serviceWorker;
+      });
       await page.clock.setFixedTime(new Date(NOW));
       page.on("pageerror", (error) => problems.push(`${error.name}: ${error.message}`));
       page.on("console", (message) => {
