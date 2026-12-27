@@ -4,6 +4,7 @@ import * as chrono from "chrono-node";
 import { answerQuestion, isQuestion } from "./answer";
 import { readChange, saveAsNew, startsLikeChange } from "./change";
 import { capital, notePlan, taskPlan } from "./save";
+import { changedMind, withoutFillers } from "./speech";
 import { splitThings } from "./split";
 import type { NewThing, SavePlan, SmartContext, SmartPlan, UnclearPlan } from "./types";
 import { prepare } from "./when";
@@ -15,7 +16,8 @@ const POLITE = /^(?:(?:hey|hi|hello|ok|okay|yo)\b[,!]?\s+)?(?:tikk\b[,:!]?\s*)?(
 const THANKS = /[,\s]+(?:please|pls|plz|thanks|thank you|thx)[.!]*$/i;
 
 /** Takes off "hey Tikk, can you please …". `asked`: it was put as a favour, so its "?" means nothing. */
-function plainWords(text: string): { text: string; asked: boolean } {
+function plainWords(input: string): { text: string; asked: boolean } {
+  const text = input.length > LONG_TEXT ? input : withoutFillers(input);
   const start = text.match(POLITE)?.[0] ?? "";
   const asked = /\b(?:can|could|would|will) you\b/i.test(start);
   let rest = text.slice(start.length).replace(THANKS, "").trim();
@@ -74,6 +76,12 @@ export function understand(input: string, ctx: SmartContext): SmartPlan | null {
   const { text, asked } = plainWords(whole);
 
   const prefixed = readPrefix(text, ctx);
+  // A note is kept in their own words.
+  const verbatim = prefixed?.kind === "save" && ["note", "idea"].includes(prefixed.things[0].type);
+  // Before anything is saved or changed: "move gym to 6, no wait, 7" isn't 6.
+  if (!verbatim && whole.length <= LONG_TEXT && changedMind(text)) {
+    return { ...THINKING, title: "You changed your mind halfway", question: !asked && isQuestion(text) };
+  }
   if (prefixed) return prefixed;
   if (whole.length > LONG_TEXT) return notePlan(whole);
   const talk = whole.match(/^(?:(hi|hey|hello|yo|hii+)|(thanks|thank you|thx|ty|nice|great|cool|ok|okay|bye))(?:\s+(?:tikk|there))?[\s!.]*$/i);
@@ -127,7 +135,8 @@ export function understand(input: string, ctx: SmartContext): SmartPlan | null {
  * a part isn't something new: changing things on half an understanding is worse than asking.
  */
 export function splitPlan(input: string, ctx: SmartContext): SavePlan | null {
-  const parts = splitThings(plainWords(input.trim()).text, ctx.now);
+  const { text } = plainWords(input.trim());
+  const parts = changedMind(text) ? [] : splitThings(text, ctx.now);
   if (parts.length < 2) return null;
   const things: NewThing[] = [];
   for (const part of parts) {
