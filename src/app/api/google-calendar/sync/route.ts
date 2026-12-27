@@ -9,6 +9,17 @@ interface SyncPayload {
   dueDate: string | null;
   status: string;
   eventId?: string | null;
+  /** The task's estimate. */
+  minutes?: number | null;
+}
+
+/** The app says every day that it is there. After this long it has probably been removed. */
+const PHONE_GONE_MS = 14 * 24 * 60 * 60 * 1000;
+
+/** Whether the Android app rings for tasks. False too before 021_phone_reminders.sql has been run. */
+async function phoneReminds(supabase: Awaited<ReturnType<typeof createClient>>, userId: string): Promise<boolean> {
+  const { data } = await supabase.from("user_settings").select("phone_seen_at").eq("user_id", userId).maybeSingle();
+  return Boolean(data?.phone_seen_at) && Date.now() - Date.parse(data!.phone_seen_at) < PHONE_GONE_MS;
 }
 
 export async function POST(request: NextRequest) {
@@ -33,7 +44,7 @@ async function sync(request: NextRequest) {
   }
 
   const body: SyncPayload = await request.json();
-  const { taskId, title, dueDate, status, eventId } = body;
+  const { taskId, title, dueDate, status, eventId, minutes } = body;
 
   let calendar;
   try {
@@ -58,7 +69,7 @@ async function sync(request: NextRequest) {
     return NextResponse.json({ action: "deleted" });
   }
 
-  const eventBody = taskEvent(title, dueDate);
+  const eventBody = taskEvent(title, dueDate, { minutes: Number(minutes), quiet: await phoneReminds(supabase, user.id) });
 
   if (eventId) {
     // Update existing event

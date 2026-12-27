@@ -40,6 +40,8 @@ export function middleware(request: NextRequest) {
   // Project pages used to be /projects/<id>.
   const project = pathname.match(/^\/projects\/([^/]+)$/);
   if (project) return redirect(request, `/project?id=${project[1]}`);
+  // Analytics became the Done page.
+  if (pathname === "/analytics") return redirect(request, "/done");
 
   // Pages hold no data, so this is only a shortcut that saves signed-out
   // visitors a blank screen. SessionGate and Row Level Security do the real

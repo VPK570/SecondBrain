@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeRule, nextDueDate, nextOccurrence, parseRule, serializeRule } from "./recurrence";
+import { describeRule, isAllDayValue, nextDueDate, nextOccurrence, parseRule, serializeRule, timedValue } from "./recurrence";
 
 const d = (y: number, m: number, day: number) => new Date(y, m - 1, day);
 const iso = (dt: Date) =>
@@ -82,5 +82,25 @@ describe("nextDueDate", () => {
   });
   it("returns null for an invalid rule", () => {
     expect(nextDueDate("nope", "2025-12-17", NOW)).toBeNull();
+  });
+});
+
+describe("timedValue", () => {
+  it("never looks like a whole day", () => {
+    expect(timedValue(new Date("2026-12-30T00:00:00Z"))).toBe("2026-12-30T00:00:01.000Z");
+    expect(timedValue(new Date("2026-12-30T11:30:00Z"))).toBe("2026-12-30T11:30:00.000Z");
+  });
+
+  it("keeps the time of a repeating task at 5:30 am in India", () => {
+    const zone = process.env.TZ;
+    process.env.TZ = "Asia/Kolkata";
+    try {
+      const next = nextDueDate("daily", "2026-12-30T00:00:01+00:00", new Date("2026-12-30T06:00:00Z"))!;
+      expect(isAllDayValue(next)).toBe(false);
+      expect(new Date(next).getHours() * 60 + new Date(next).getMinutes()).toBe(5 * 60 + 30);
+    } finally {
+      if (zone === undefined) delete process.env.TZ;
+      else process.env.TZ = zone;
+    }
   });
 });

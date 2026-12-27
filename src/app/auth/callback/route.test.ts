@@ -32,6 +32,13 @@ describe("GET /auth/callback", () => {
     expect(await land("?code=bad&next=/tasks")).toBe(`${SITE}/login?error=auth_failed`);
   });
 
+  it("says what went wrong, but never repeats text from the address", async () => {
+    expect(await land("?error=access_denied&error_code=otp_expired&error_description=Call+me")).toBe(`${SITE}/login?error=link_expired`);
+    expect(await land("?error=access_denied")).toBe(`${SITE}/login?error=cancelled`);
+    exchangeCodeForSession.mockResolvedValue({ error: { message: "both auth code and code verifier should be non-empty" } });
+    expect(await land("?code=ok")).toBe(`${SITE}/login?error=other_browser`);
+  });
+
   it("goes home, or to the page that was asked for", async () => {
     expect(await land("?code=ok")).toBe(`${SITE}/`);
     expect(await withNext("/tasks")).toBe(`${SITE}/tasks`);

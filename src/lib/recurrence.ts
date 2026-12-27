@@ -98,6 +98,15 @@ export function isAllDayValue(value: string) {
 }
 
 /**
+ * A moment with a time, for due_date. Midnight UTC means "all day", but it is
+ * 5:30 am in India. One second more keeps the time.
+ */
+export function timedValue(at: Date): string {
+  const value = at.toISOString();
+  return isAllDayValue(value) ? new Date(at.getTime() + 1000).toISOString() : value;
+}
+
+/**
  * Due date for the next instance after completing a task.
  * Starts from the task's due date (or today if none), then skips forward past
  * today so an overdue recurring task never spawns another overdue copy.
@@ -124,5 +133,5 @@ export function nextDueDate(ruleStr: string, dueDate: string | null, now: Date =
 
   if (!hasTime) return localDay(next);
   const withTime = new Date(next.getFullYear(), next.getMonth(), next.getDate(), base.getHours(), base.getMinutes());
-  return withTime.toISOString();
+  return timedValue(withTime);
 }

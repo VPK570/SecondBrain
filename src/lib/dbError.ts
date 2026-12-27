@@ -49,6 +49,8 @@ const COLUMNS: Record<string, string> = {
   "tasks.notified_at": "015_push.sql",
   "tasks.client_id": "016_capture_client_id.sql",
   "inbox_items.client_id": "016_capture_client_id.sql",
+  "inbox_items.note_made_at": "017_notes.sql",
+  "habits.archived_at": "020_habit_archive.sql",
   "user_settings.calendar_ids": "013_calendar_read.sql",
   "user_settings.timezone": "008_mobile_foundation.sql",
   "user_settings.brief_push": "015_push.sql",
@@ -59,6 +61,7 @@ const COLUMNS: Record<string, string> = {
   "user_settings.quiet_end": "015_push.sql",
   "user_settings.last_brief_push_on": "015_push.sql",
   "user_settings.last_habit_push_on": "015_push.sql",
+  "user_settings.phone_seen_at": "021_phone_reminders.sql",
 };
 
 /** Lets the app reach its tables. New Supabase projects don't allow that on their own. */

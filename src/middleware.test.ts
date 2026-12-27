@@ -41,6 +41,7 @@ describe("pages", () => {
   it("keeps old project links working", () => {
     expect(visit("/projects/abc-1", { headers: { cookie: SESSION } }).headers.get("location")).toBe(`${SITE}/project?id=abc-1`);
     expect(passes(visit("/projects", { headers: { cookie: SESSION } }))).toBe(true);
+    expect(visit("/analytics", { headers: { cookie: SESSION } }).headers.get("location")).toBe(`${SITE}/done`);
   });
 });
 

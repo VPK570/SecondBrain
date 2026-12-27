@@ -172,12 +172,13 @@ export async function runTick(db: SupabaseClient, now = new Date()): Promise<Tic
 
 async function habitsLeft(db: SupabaseClient, userId: string, day: string): Promise<string[]> {
   const [{ data: habits }, { data: logs }] = await Promise.all([
-    db.from("habits").select("id, name, frequency, target_count").eq("user_id", userId).eq("frequency", "daily"),
+    // All columns, because archived_at is missing until 020_habit_archive.sql has been run.
+    db.from("habits").select("*").eq("user_id", userId).eq("frequency", "daily"),
     db.from("habit_logs").select("habit_id, count").eq("user_id", userId).eq("logged_date", day),
   ]);
   const done: Record<string, number> = {};
   for (const l of logs ?? []) done[l.habit_id] = (done[l.habit_id] ?? 0) + l.count;
   return (habits ?? [])
-    .filter((h) => (done[h.id] ?? 0) < Math.max(1, h.target_count))
+    .filter((h) => !h.archived_at && (done[h.id] ?? 0) < Math.max(1, h.target_count))
     .map((h) => h.name as string);
 }

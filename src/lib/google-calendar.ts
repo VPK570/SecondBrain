@@ -1,6 +1,5 @@
 import { google, calendar_v3 } from "googleapis";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { normalizeEvent, type CalendarEvent } from "@/lib/schedule";
 
 const OAuth2 = google.auth.OAuth2;
 
@@ -69,43 +68,6 @@ export async function markCalendarRevoked(userId: string) {
 export class CalendarRevokedError extends Error {
   constructor() {
     super("calendar_revoked");
-  }
-}
-
-/**
- * Events between `from` and `to` (ISO) on each calendar id, normalized.
- * Throws CalendarRevokedError (after clearing the token) when access is gone.
- */
-export async function listEvents(
-  userId: string,
-  calendar: calendar_v3.Calendar,
-  calendarIds: string[],
-  from: string,
-  to: string
-): Promise<CalendarEvent[]> {
-  try {
-    const pages = await Promise.all(
-      calendarIds.map(async (calendarId) => {
-        const res = await calendar.events.list({
-          calendarId,
-          timeMin: from,
-          timeMax: to,
-          singleEvents: true,
-          orderBy: "startTime",
-          maxResults: 250,
-        });
-        return (res.data.items ?? [])
-          .map((raw) => normalizeEvent(raw, calendarId))
-          .filter((e): e is CalendarEvent => e !== null);
-      })
-    );
-    return pages.reduce<CalendarEvent[]>((all, page) => all.concat(page), []);
-  } catch (e) {
-    if (isInvalidGrant(e)) {
-      await markCalendarRevoked(userId);
-      throw new CalendarRevokedError();
-    }
-    throw e;
   }
 }
 

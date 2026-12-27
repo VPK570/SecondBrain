@@ -56,8 +56,6 @@ describe("describeDbError", () => {
 });
 
 describe("the migration map", () => {
-  // Written later by other work; the names are reserved.
-  const planned = ["017_notes.sql", "018_focus_sessions.sql"];
   const files = readdirSync(MIGRATIONS).filter((f) => f.endsWith(".sql"));
   const strip = (sql: string) => sql.replace(/--.*$/gm, "");
 
@@ -78,7 +76,7 @@ describe("the migration map", () => {
         const table = statement.split(/\s+/).pop()!;
         if (table === "inbox_dumps") return; // the old inbox, no longer read
         const named = migrationFor(`relation "public.${table}" does not exist`);
-        expect(named === file || planned.indexOf(file) !== -1, `${table} is created in ${file}, not ${named}`).toBe(true);
+        expect(named, table).toBe(file);
         checked++;
       });
     });

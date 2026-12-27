@@ -1,26 +1,31 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { createClient } from "@/lib/supabase/server";
-import { CalendarRevokedError, getCalendarClient, listEvents } from "@/lib/google-calendar";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { googleFailure, readCreate, readDelete, readUpdate, type Checked } from "@/lib/calendarRequest";
+import { CalendarProblem, changeEvent, insertEvent, listCalendarItems, removeEvent } from "@/lib/calendarServer";
+import { getCalendarClient, isInvalidGrant, markCalendarRevoked } from "@/lib/google-calendar";
 import { dedupeEvents } from "@/lib/schedule";
+import { createClient } from "@/lib/supabase/server";
 
-const MAX_RANGE_MS = 31 * 24 * 60 * 60 * 1000;
+/** Six weeks for a month view, and an hour for a clock change. */
+const MAX_RANGE_MS = (42 * 24 + 1) * 60 * 60 * 1000;
 
-// Browsers may reuse a response for 5 minutes; the client also refreshes every 5 minutes.
-// Vary keeps the next person to sign in on this device from getting it.
-const CACHE = { "Cache-Control": "private, max-age=300", Vary: "Cookie, Authorization" };
+// The app keeps its own copy. A browser's copy would bring back an event that was just changed.
+const answer = (body: object, status = 200) =>
+  NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
-/** GET /api/google-calendar/events?from=ISO&to=ISO → { connected, events } */
+/**
+ * GET ?from=ISO&to=ISO → { connected, events, calendars }
+ * `revoked: true` comes along when Google has just turned out to have ended the connection.
+ */
 export async function GET(request: NextRequest) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  if (!user) return answer({ error: "unauthorized" }, 401);
 
-  const from = request.nextUrl.searchParams.get("from") ?? "";
-  const to = request.nextUrl.searchParams.get("to") ?? "";
-  const fromMs = Date.parse(from);
-  const toMs = Date.parse(to);
+  const fromMs = Date.parse(request.nextUrl.searchParams.get("from") ?? "");
+  const toMs = Date.parse(request.nextUrl.searchParams.get("to") ?? "");
   if (Number.isNaN(fromMs) || Number.isNaN(toMs) || toMs <= fromMs || toMs - fromMs > MAX_RANGE_MS) {
-    return NextResponse.json({ error: "invalid_range" }, { status: 400 });
+    return answer({ error: "invalid_range" }, 400);
   }
 
   const { data: settings, error: settingsError } = await supabase
@@ -28,24 +33,16 @@ export async function GET(request: NextRequest) {
     .select("google_calendar_connected, calendar_ids")
     .eq("user_id", user.id)
     .maybeSingle();
-  if (settingsError) return NextResponse.json({ error: settingsError.message }, { status: 500 });
-  if (!settings?.google_calendar_connected) {
-    return NextResponse.json({ connected: false, events: [] }, { headers: CACHE });
-  }
-
-  let calendar;
-  try {
-    calendar = await getCalendarClient(user.id);
-  } catch (e) {
-    return NextResponse.json({ error: (e as Error).message }, { status: 500 });
-  }
-  if (!calendar) return NextResponse.json({ connected: false, events: [] });
+  if (settingsError) return answer({ error: settingsError.message, code: settingsError.code }, 500);
+  if (!settings?.google_calendar_connected) return answer({ connected: false, events: [] });
 
   const calendarIds: string[] = settings.calendar_ids?.length ? settings.calendar_ids : ["primary"];
 
   try {
-    const [events, { data: synced }] = await Promise.all([
-      listEvents(user.id, calendar, calendarIds, new Date(fromMs).toISOString(), new Date(toMs).toISOString()),
+    const google = await getCalendarClient(user.id);
+    if (!google) return answer({ connected: false, events: [] });
+    const [{ events, calendars }, { data: synced }] = await Promise.all([
+      listCalendarItems(google, calendarIds, new Date(fromMs).toISOString(), new Date(toMs).toISOString()),
       supabase
         .from("tasks")
         .select("google_calendar_event_id")
@@ -53,11 +50,74 @@ export async function GET(request: NextRequest) {
         .not("google_calendar_event_id", "is", null),
     ]);
     const taskEventIds = (synced ?? []).map((t) => t.google_calendar_event_id as string);
-    return NextResponse.json({ connected: true, events: dedupeEvents(events, taskEventIds) }, { headers: CACHE });
+    return answer({ connected: true, events: dedupeEvents(events, taskEventIds), calendars });
   } catch (e) {
-    if (e instanceof CalendarRevokedError) {
-      return NextResponse.json({ connected: false, revoked: true, events: [] });
+    if (isInvalidGrant(e)) {
+      await markCalendarRevoked(user.id).catch(() => undefined);
+      return answer({ connected: false, revoked: true, events: [] });
     }
-    return NextResponse.json({ error: "calendar_fetch_failed" }, { status: 502 });
+    const { status, error } = googleFailure(e);
+    if (error === "needs_reconnect" || error === "busy") return answer({ error }, status);
+    return answer({ error: "calendar_fetch_failed" }, 502);
   }
+}
+
+type Google = NonNullable<Awaited<ReturnType<typeof getCalendarClient>>>;
+
+/** The steps every change goes through: who is asking, is it valid, is Google connected, what went wrong. */
+async function write<T>(
+  read: () => Promise<Checked<T>> | Checked<T>,
+  work: (google: Google, value: T, db: SupabaseClient, userId: string) => Promise<object>
+) {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return answer({ error: "unauthorized" }, 401);
+
+  const checked = await read();
+  if (!checked.ok) return answer({ error: checked.error }, 400);
+
+  try {
+    const google = await getCalendarClient(user.id);
+    if (!google) return answer({ error: "calendar_not_connected" }, 400);
+    return answer(await work(google, checked.value, supabase, user.id));
+  } catch (e) {
+    if (isInvalidGrant(e)) {
+      await markCalendarRevoked(user.id).catch(() => undefined);
+      return answer({ error: "calendar_revoked" }, 409);
+    }
+    const { status, error } = e instanceof CalendarProblem ? e.failure : googleFailure(e);
+    return answer({ error }, status);
+  }
+}
+
+const body = (request: NextRequest): Promise<unknown> => request.json().catch(() => null);
+
+/** POST { title, start, end, allDay, calendarId? } → { event } */
+export async function POST(request: NextRequest) {
+  return write(
+    async () => readCreate(await body(request)),
+    async (google, value) => ({ event: await insertEvent(google, value) })
+  );
+}
+
+/**
+ * PATCH { id, calendarId, title?, start?, end?, allDay?, moveTo?, notifyGuests? } → { event }
+ * The id of one occurrence of a repeating event changes only that occurrence.
+ */
+export async function PATCH(request: NextRequest) {
+  return write(
+    async () => readUpdate(await body(request)),
+    async (google, value, db, userId) => ({ event: await changeEvent(google, db, userId, value) })
+  );
+}
+
+/** DELETE ?id=&calendarId=&notifyGuests=true → { ok: true } */
+export async function DELETE(request: NextRequest) {
+  return write(
+    () => readDelete(request.nextUrl.searchParams),
+    async (google, value, db, userId) => {
+      await removeEvent(google, db, userId, value);
+      return { ok: true };
+    }
+  );
 }

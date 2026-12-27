@@ -10,7 +10,10 @@ function redirectTo(request: NextRequest, path: string) {
 
 export async function GET(request: NextRequest) {
   const code = request.nextUrl.searchParams.get("code");
-  if (!code) return redirectTo(request, "/settings?error=missing_code");
+  if (!code) {
+    const cancelled = request.nextUrl.searchParams.get("error") === "access_denied";
+    return redirectTo(request, `/settings?error=${cancelled ? "access_denied" : "missing_code"}`);
+  }
 
   const state = request.nextUrl.searchParams.get("state");
   const expected = request.cookies.get(OAUTH_STATE_COOKIE)?.value;
