@@ -1,48 +1,89 @@
 import withPWAInit from "@ducanh2912/next-pwa";
 
+// The functions in these rules are copied into sw.js as text, so they can't use
+// anything from this file.
+
+/** One saved copy per page, whatever comes after the "?". The pages are the same for every query. */
+const byPath = async ({ request }) => {
+  const url = new URL(request.url);
+  return url.origin + url.pathname;
+};
+
+/** Never keep a redirect: /today leads to /login while nobody is signed in. */
+const onlyRealPages = async ({ response }) => (response.status === 200 && !response.redirected ? response : null);
+
+/** public/offline.html, which is saved when the service worker is installed. */
+const offlinePage = async () =>
+  (await caches.match("/offline.html", { ignoreSearch: true, ignoreVary: true })) ?? Response.error();
+
 const withPWA = withPWAInit({
   dest: "public",
   register: true,
-  skipWaiting: true,
-  // Push + notificationclick handlers (src/worker/index.ts).
+  // Pages are saved by src/worker instead, all of them at once.
+  cacheStartUrl: false,
+  dynamicStartUrl: false,
+  // Coming back online must not reload the page while someone is typing.
+  reloadOnOnline: false,
+  // Saving pages, push and notification clicks (src/worker/index.ts).
   customWorkerSrc: "src/worker",
   disable: process.env.NODE_ENV === "development",
-  runtimeCaching: [
-    {
-      urlPattern: /^https:\/\/fonts\.(?:gstatic)\.com\/.*/i,
-      handler: "CacheFirst",
-      options: {
-        cacheName: "google-fonts-webfonts",
-        expiration: { maxEntries: 4, maxAgeSeconds: 365 * 24 * 60 * 60 },
+  // These two belong in workboxOptions. Next to it they are ignored without a
+  // word, and default rules take over that keep answers of /api and Supabase.
+  workboxOptions: {
+    skipWaiting: true,
+    // There is no rule for /api/* or Supabase on purpose: those answers belong
+    // to one user and must never come from a cache.
+    runtimeCaching: [
+      // Pages: from the network, or the saved copy when that fails or takes too long.
+      {
+        urlPattern: ({ request, url }) =>
+          request.mode === "navigate" &&
+          url.origin === self.location.origin &&
+          !url.pathname.startsWith("/api/") &&
+          !url.pathname.startsWith("/auth") &&
+          url.pathname !== "/login",
+        handler: "NetworkFirst",
+        options: {
+          cacheName: "pages",
+          networkTimeoutSeconds: 4,
+          matchOptions: { ignoreVary: true },
+          plugins: [{ cacheKeyWillBeUsed: byPath, cacheWillUpdate: onlyRealPages, handlerDidError: offlinePage }],
+        },
       },
-    },
-    // No runtime caching for /api/*: responses are per-user and must never
-    // be served stale or across sign-ins.
-    // Pages: network first, cached copy only when offline, so the app still
-    // opens without a connection. Cleared on sign-out (see clearUserCaches).
-    {
-      urlPattern: ({ request, url }) =>
-        request.mode === "navigate" &&
-        url.origin === self.location.origin &&
-        !url.pathname.startsWith("/api/") &&
-        !url.pathname.startsWith("/auth") &&
-        url.pathname !== "/login",
-      handler: "NetworkFirst",
-      options: {
-        cacheName: "pages",
-        networkTimeoutSeconds: 4,
-        expiration: { maxEntries: 24, maxAgeSeconds: 7 * 24 * 60 * 60 },
+      // Signing in needs a connection. Say so instead of showing the browser's error.
+      {
+        urlPattern: ({ request, url }) =>
+          request.mode === "navigate" && url.origin === self.location.origin && url.pathname === "/login",
+        handler: "NetworkOnly",
+        options: { plugins: [{ handlerDidError: offlinePage }] },
       },
-    },
-    {
-      urlPattern: /\/_next\/static\/.*/i,
-      handler: "CacheFirst",
-      options: {
-        cacheName: "next-static",
-        expiration: { maxEntries: 64, maxAgeSeconds: 30 * 24 * 60 * 60 },
+      // What Next loads to move between pages without a reload. If it is missing
+      // offline, Next opens the page itself, which is saved above.
+      {
+        urlPattern: ({ request, url }) =>
+          request.headers.get("RSC") === "1" &&
+          url.origin === self.location.origin &&
+          !url.pathname.startsWith("/api/") &&
+          url.pathname !== "/login",
+        handler: "NetworkFirst",
+        options: {
+          cacheName: "pages-rsc",
+          networkTimeoutSeconds: 4,
+          matchOptions: { ignoreVary: true },
+          plugins: [{ cacheKeyWillBeUsed: byPath, cacheWillUpdate: onlyRealPages }],
+        },
       },
-    },
-  ],
+      // Their names change with their content, so a saved one is never old.
+      {
+        urlPattern: ({ url }) => url.origin === self.location.origin && url.pathname.startsWith("/_next/static/"),
+        handler: "CacheFirst",
+        options: {
+          cacheName: "next-static",
+          expiration: { maxEntries: 200, maxAgeSeconds: 60 * 24 * 60 * 60 },
+        },
+      },
+    ],
+  },
 });
 
 /** @type {import('next').NextConfig} */

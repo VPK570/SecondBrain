@@ -1,9 +1,9 @@
 "use client";
 
-import { createContext, useContext, useEffect, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { clearUserCaches } from "@/components/shared/SwCleanup";
 import { clearPhone } from "@/lib/native";
-import { clearSavedRows } from "@/lib/savedRows";
+import { clearSavedRows, loadSavedRows } from "@/lib/savedRows";
 import {
   CHECKING,
   initialState,
@@ -47,7 +47,7 @@ function apply(check: SessionCheck) {
   if (signingOut) return;
   const before = getState();
   const after = nextState(before, check);
-  if (after.status === "out" || (before.user && before.user.id !== after.user?.id)) clearSavedRows();
+  if (after.status === "out" || (before.user && before.user.id !== after.user?.id)) void clearSavedRows();
   if (after.status === "out") rememberUser(null);
   else if (after.user) rememberUser(after.user);
   if (after === before) return;
@@ -80,19 +80,33 @@ function watchSession() {
 
 const UserContext = createContext<SessionUser | null>(null);
 
+/** Whether the lists saved for this user are in memory, so the first thing on screen isn't an empty list. */
+function useSavedRowsLoaded(userId: string | undefined): boolean {
+  const [loadedFor, setLoadedFor] = useState<string>();
+  useEffect(() => {
+    let isWanted = true;
+    if (userId) void loadSavedRows(userId).then(() => isWanted && setLoadedFor(userId));
+    return () => {
+      isWanted = false;
+    };
+  }, [userId]);
+  return userId !== undefined && loadedFor === userId;
+}
+
 /**
  * Shows the app to a signed-in user and sends everyone else to /login. A user
  * remembered on this device sees the app at once, while the session is checked.
  */
 export function SessionGate({ children }: { children: ReactNode }) {
   const { status, user, unreachable } = useSyncExternalStore(subscribe, getState, getServerState);
+  const isLoaded = useSavedRowsLoaded(user?.id);
 
   useEffect(watchSession, []);
   useEffect(() => {
     if (status === "out") window.location.assign(LOGIN);
   }, [status]);
 
-  if (status === "in" && user) return <UserContext.Provider value={user}>{children}</UserContext.Provider>;
+  if (status === "in" && user && isLoaded) return <UserContext.Provider value={user}>{children}</UserContext.Provider>;
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center gap-md bg-bg p-md text-center text-ink">
@@ -136,7 +150,7 @@ export async function signOut(): Promise<void> {
   }
   dropAuthCookies();
   rememberUser(null);
-  clearSavedRows();
+  await clearSavedRows();
   await clearUserCaches();
   window.location.assign(LOGIN);
 }

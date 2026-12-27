@@ -41,6 +41,7 @@ const LEAVE_OUT = [
   /^src\/worker$/,
   /\.test\.tsx?$/,
   /^public\/(sw|workbox-.*|worker-.*|swe-worker-.*)\.js(\.map)?$/,
+  /^public\/offline\.html$/,
 ];
 
 const NEEDED = ["NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_ANON_KEY", "NEXT_PUBLIC_SITE_URL"];

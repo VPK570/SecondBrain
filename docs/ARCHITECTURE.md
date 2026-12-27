@@ -38,11 +38,24 @@ interface RowsState<T> {
 useRows<T>(key: string | null, load: () => PromiseLike<{ data: T[] | null; error: DbError | null }>): RowsState<T>
 ```
 
-Rows are saved in `localStorage` under `sb-data:v1:<key>`, shown at once on the next visit, then refreshed. Saved rows are only written from a successful load. Hooks for each table return the state plus a named list: `useTasks(userId)` returns `{ tasks, ...RowsState<Task> }`, and the same goes for projects, inbox items, habits, habit logs, notes, focus sessions and the study tables.
+Rows are saved on the device under their key, shown at once on the next visit, then refreshed. Saved rows are only written from a successful load. Hooks for each table return the state plus a named list: `useTasks(userId)` returns `{ tasks, ...RowsState<Task> }`, and the same goes for projects, inbox items, habits, habit logs, notes, focus sessions and the study tables.
+
+`src/lib/savedRows.ts` keeps the saved rows in IndexedDB (`second-brain-rows`). IndexedDB can't be read while a page draws, so `loadSavedRows(userId)` brings them into memory first, and `SessionGate` waits for that. Every key has to contain the user's id: rows of anybody else are removed. Only text that is still being typed is in `localStorage`, because that is written at once, even when the page is closing (`keepText`, and `noteDrafts.ts`).
 
 Live updates use `useTableRealtime(userId, table, keys)` in `src/lib/realtime.ts`. Each table has its own channel, so one missing table can't stop the others.
 
 `src/lib/dbError.ts` turns a database error into a `LoadError`. A missing column or table names the migration file to run.
+
+## Without a connection
+
+The website's pages are shells without data, so they can be kept on the device:
+
+- `src/lib/offline/pages.ts` lists every page behind the sign-in. A new page has to be added there, and a test fails until it is.
+- The service worker (`src/worker/index.ts`) saves all of them again with every update of the site and swaps them at once, because the old ones need script files that are gone by then. After signing in, `KeepForOffline` saves them for the first time. It also loads every list once, so pages that were never opened have something to show.
+- An address that isn't saved shows `public/offline.html`, which needs no other file.
+- The rules for what is cached are under `workboxOptions` in `next.config.mjs`. Outside of it they are ignored without a warning. There is no rule for `/api/*` or Supabase, because those answers belong to one user.
+
+`tests/e2e/offline.spec.ts` tests this on the finished build. It is skipped in development, where the service worker is off.
 
 ## Writing data
 

@@ -4,7 +4,7 @@
 // Typed loosely on purpose: the app's tsconfig uses the DOM lib, and mixing in
 // the "webworker" lib would conflict with it.
 
-export {};
+import { PAGE_CACHE, savePages } from "../lib/offline/pages";
 
 interface PushData {
   title?: string;
@@ -34,11 +34,36 @@ interface SwScope {
     matchAll(o: { type: string; includeUncontrolled: boolean }): Promise<SwClient[]>;
     openWindow(url: string): Promise<unknown>;
   };
+  addEventListener(type: "install" | "activate", fn: (e: SwEvent) => void): void;
   addEventListener(type: "push", fn: (e: SwPushEvent) => void): void;
   addEventListener(type: "notificationclick", fn: (e: SwNotificationClickEvent) => void): void;
 }
 
 const sw = self as unknown as SwScope;
+
+/*
+ * Every update of the site has new script files, and activating it removes the
+ * old ones. A page saved before the update would then open without its scripts,
+ * so the pages are saved again with each update and swapped at the same moment.
+ */
+const NEXT_PAGES = "pages-next";
+
+async function swapPages() {
+  await caches.delete(PAGE_CACHE);
+  await caches.delete("pages-rsc");
+  const [from, to] = await Promise.all([caches.open(NEXT_PAGES), caches.open(PAGE_CACHE)]);
+  const saved = await from.keys();
+  await Promise.all(
+    saved.map(async (request) => {
+      const response = await from.match(request, { ignoreVary: true });
+      if (response) await to.put(request, response);
+    })
+  );
+  await caches.delete(NEXT_PAGES);
+}
+
+sw.addEventListener("install", (event) => event.waitUntil(savePages(NEXT_PAGES).catch(() => undefined)));
+sw.addEventListener("activate", (event) => event.waitUntil(swapPages().catch(() => undefined)));
 
 function readPayload(event: SwPushEvent): PushData {
   if (!event.data) return {};

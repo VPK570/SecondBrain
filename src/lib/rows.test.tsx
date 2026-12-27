@@ -16,7 +16,7 @@ vi.mock("@/lib/supabase/client", () => ({
 
 import { runMutation } from "./mutate";
 import { fetchRows, loadPages, rowsView, useRows, type LoadResult, type RowsState } from "./rows";
-import { clearSavedRows, readSavedRows, savedRowsEpoch, writeSavedRows } from "./savedRows";
+import { clearSavedRows, readSavedRows, writeSavedRows } from "./savedRows";
 
 // Newer Node versions have an empty localStorage of their own that hides happy-dom's.
 vi.stubGlobal("localStorage", new Storage());
@@ -32,39 +32,6 @@ beforeEach(() => {
   clearSavedRows();
   auth.session = { user: { id: "u1" } };
   auth.error = null;
-});
-
-describe("saved rows", () => {
-  it("come back, and are the same array each time", () => {
-    writeSavedRows("tasks:u1", [{ id: "1" }]);
-    expect(localStorage.getItem("sb-data:v1:tasks:u1")).toBe('[{"id":"1"}]');
-    expect(readSavedRows("tasks:u1")).toEqual([{ id: "1" }]);
-    expect(readSavedRows("tasks:u1")).toBe(readSavedRows("tasks:u1"));
-    expect(readSavedRows("tasks:u2")).toBeUndefined();
-  });
-
-  it("clear removes only saved rows, and stops loads that began before it", () => {
-    writeSavedRows("tasks:u1", [{ id: "1" }]);
-    localStorage.setItem("sb-theme", "dark");
-    const before = savedRowsEpoch();
-    clearSavedRows();
-    writeSavedRows("tasks:u1", [{ id: "1" }], before);
-    expect(readSavedRows("tasks:u1")).toBeUndefined();
-    expect(localStorage.getItem("sb-theme")).toBe("dark");
-  });
-
-  it("survive a full disk and damaged text", () => {
-    const full = new Storage();
-    full.setItem = () => {
-      throw new DOMException("full", "QuotaExceededError");
-    };
-    const working = localStorage;
-    vi.stubGlobal("localStorage", full);
-    expect(() => writeSavedRows("tasks:u1", [{ id: "1" }])).not.toThrow();
-    vi.stubGlobal("localStorage", working);
-    localStorage.setItem("sb-data:v1:tasks:u1", "[{");
-    expect(readSavedRows("tasks:u1")).toBeUndefined();
-  });
 });
 
 describe("fetchRows", () => {

@@ -158,7 +158,7 @@ Built with [Next.js 15](https://nextjs.org) (App Router), React 19, TypeScript, 
 - **Reading.** Pages are the same for everyone and open at once. Your rows are loaded in the browser and saved on the device, so the next visit shows them straight away and then refreshes them. Changes also arrive live from your other devices. If something can't be loaded, the page says so instead of looking empty.
 - **Writing.** Every change goes through `runMutation` in `src/lib/mutate.ts`. It updates the screen before the database answers. If the write fails, it puts things back and shows a message.
 - **Privacy.** Row Level Security in Postgres decides who can see a row, not the app code.
-- **Offline.** New captures wait in the browser's IndexedDB. Each has its own id, so sending one twice doesn't create a copy. In production, pages you opened recently still open without a connection.
+- **Offline.** New captures wait in the browser's IndexedDB. Each has its own id, so sending one twice doesn't create a copy. In production, every page opens without a connection and shows your lists as they were last loaded, also from IndexedDB.
 
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) has the details, and [docs/design/mockup.html](docs/design/mockup.html) is the design. Open that one in a browser.
 
@@ -167,7 +167,7 @@ docs/migrations/      the database, one numbered SQL file per change
 src/app/              pages and API routes
 src/components/       screens and shared pieces
 src/lib/              data hooks, writes, dates, AI, calendar, notifications, offline queue
-src/worker/           notification handlers for the service worker
+src/worker/           offline pages and notifications, for the service worker
 mobile/               the Android app
 tests/e2e/            browser tests with a pretend database
 ```

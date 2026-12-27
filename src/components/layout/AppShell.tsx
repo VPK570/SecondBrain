@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { SWRConfig } from "swr";
 import { PhoneSync } from "@/components/PhoneSync";
 import { CommandPalette } from "@/components/shared/CommandPalette";
+import { KeepForOffline } from "@/components/shared/KeepForOffline";
 import { OfflineSync } from "@/components/shared/OfflineSync";
 import { Toaster } from "@/components/shared/Toast";
 import { ZenHost } from "@/components/zen/ZenHost";
@@ -96,6 +97,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <ZenHost />
           <Toaster />
           <OfflineSync />
+          <KeepForOffline />
           <PhoneSync />
         </SearchContext.Provider>
       </CaptureContext.Provider>
