@@ -22,6 +22,7 @@ import {
   type DeadlineInput,
 } from "@/lib/taskWhen";
 import { durationText } from "@/lib/timeline";
+import { openZen } from "@/lib/zen";
 import { DraftStatus } from "./DraftStatus";
 import { Group } from "./Group";
 import { LazyEditor } from "./LazyEditor";
@@ -100,6 +101,12 @@ export function TaskForm({ task, onClose }: { task: Task; onClose: () => void })
     void focus.finish(typed());
   }
 
+  function startTimer() {
+    void focus.start({ id: task.id, title: title.value.trim() || task.title });
+    // On a laptop the focus page takes over from here.
+    if (openZen(task.id)) onClose();
+  }
+
   async function remove() {
     setDeleting(true);
     const ok = await deleteTask(userId, task);
@@ -152,7 +159,7 @@ export function TaskForm({ task, onClose }: { task: Task; onClose: () => void })
           <Button
             icon={timing ? "stop" : "play"}
             className="flex-1"
-            onClick={() => void (timing ? focus.stop() : focus.start({ id: task.id, title: title.value.trim() || task.title }))}
+            onClick={timing ? () => void focus.stop() : startTimer}
           >
             {timing ? "Stop timer" : "Start timer"}
           </Button>

@@ -1,3 +1,4 @@
+import clsx from "clsx";
 import { Button, IconButton, Mon } from "@/components/retro";
 import type { Checkin } from "@/lib/checkin";
 
@@ -7,12 +8,22 @@ const text = {
 } as const;
 
 /** The morning plan or the evening wrap-up, offered once a day. */
-export function CheckinCard({ kind, onOpen, onClose }: { kind: Checkin; onOpen: () => void; onClose: () => void }) {
+export function CheckinCard({
+  kind,
+  onOpen,
+  onClose,
+  className = "mx-[18px] mt-4",
+}: {
+  kind: Checkin;
+  onOpen: () => void;
+  onClose: () => void;
+  className?: string;
+}) {
   const { title, sub, button, mon } = text[kind];
   return (
     <section
       aria-label={title}
-      className="mx-[18px] mt-4 flex items-center gap-2.5 border-3 border-line bg-panel py-2 pl-2.5 pr-1"
+      className={clsx("flex items-center gap-2.5 border-3 border-line bg-panel py-2 pl-2.5 pr-1", className)}
     >
       <Mon name={mon} size={42} />
       <div className="min-w-0 flex-1">

@@ -84,7 +84,7 @@ export const taskMinutes = (task: Pick<Task, "estimated_minutes">) =>
 type Place = "timed" | "anytime" | "overdue";
 
 /** Where an open task goes today, or null when it is for another day. */
-function placeTask(task: Task, now: Date): { place: Place; start: number | null; end: number | null } | null {
+export function placeTask(task: Task, now: Date): { place: Place; start: number | null; end: number | null } | null {
   const today = dayKey(now);
   const due = task.due_date ? dueDayKey(task.due_date) : null;
   const planned = plannedFor(task);
@@ -181,7 +181,8 @@ export function daysBetween(from: string, to: string): number {
   return Math.round((utc(to) - utc(from)) / 86_400_000);
 }
 
-function deadlineItems(input: DayInput, today: string): DeadlineItem[] {
+/** Open assignments, and exams and tests that aren't over, up to `within` days ahead. */
+export function deadlineItems(input: Omit<DayInput, "tasks">, today: string, within = DEADLINE_DAYS): DeadlineItem[] {
   const subjects = input.subjects ?? [];
   const nameOf = (id: string) => subjects.find((subject) => subject.id === id)?.name ?? null;
   const item = (key: string, title: string, day: string, subject: string | null, assignment?: Assignment): DeadlineItem => ({
@@ -213,7 +214,7 @@ function deadlineItems(input: DayInput, today: string): DeadlineItem[] {
 
   return assignments
     .concat(exams)
-    .filter((deadline) => deadline.days <= DEADLINE_DAYS)
+    .filter((deadline) => deadline.days <= within)
     .sort((a, b) => a.days - b.days || a.title.localeCompare(b.title));
 }
 

@@ -7,6 +7,7 @@ import { PhoneSync } from "@/components/PhoneSync";
 import { CommandPalette } from "@/components/shared/CommandPalette";
 import { OfflineSync } from "@/components/shared/OfflineSync";
 import { Toaster } from "@/components/shared/Toast";
+import { ZenHost } from "@/components/zen/ZenHost";
 import { CaptureSheet } from "./CaptureSheet";
 import { MobileNav } from "./MobileNav";
 import { Sidebar } from "./Sidebar";
@@ -92,6 +93,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
           <CaptureSheet open={captureOpen} onClose={closeCapture} initialText={captureText} />
           <CommandPalette open={searchOpen} onClose={closeSearch} />
+          <ZenHost />
           <Toaster />
           <OfflineSync />
           <PhoneSync />

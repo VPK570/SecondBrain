@@ -9,12 +9,12 @@ import { useNotes } from "@/lib/notes";
 import { useAssessments, useAssignments, useStudySessions, useSubjects, useTasks } from "@/lib/queries";
 import { buildDay, heroView, withoutItem } from "@/lib/timeline";
 
-/** Every list Today needs, sorted into a day. */
-export function useToday(userId: string, now: Date) {
+/** Every list Today needs, sorted into a day. `calendarDays`: how many days of events to load, from today. */
+export function useToday(userId: string, now: Date, calendarDays = 1) {
   const tasks = useTasks(userId);
   const habits = useHabits(userId);
   const logs = useHabitLogs(userId);
-  const calendar = useCalendarEvents(dayKey(now));
+  const calendar = useCalendarEvents(dayKey(now), calendarDays);
   const subjects = useSubjects(userId);
   const assignments = useAssignments(userId);
   const assessments = useAssessments(userId);
@@ -54,7 +54,7 @@ export function useToday(userId: string, now: Date) {
     states.indexOf("loading") !== -1 ? "loading" : states.indexOf("error") !== -1 ? "partial" : "all";
 
   return {
-    lists: { tasks, habits, logs, calendar, subjects, focus, notes, study },
+    lists: { tasks, habits, logs, calendar, subjects, assignments, assessments, focus, notes, study },
     parts,
     /** loading: lists are on their way. partial: some failed, so nobody can say the day is done. */
     known,

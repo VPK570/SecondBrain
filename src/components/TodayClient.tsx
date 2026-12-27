@@ -8,6 +8,7 @@ import { useCapture } from "@/components/layout/shell-context";
 import { TaskDetailSheet } from "@/components/shared/TaskDetailSheet";
 import { AgendaRow, type AgendaActions } from "@/components/today/AgendaRow";
 import { CheckinCard } from "@/components/today/CheckinCard";
+import { LaptopHome } from "@/components/today/LaptopHome";
 import { LaterSheet } from "@/components/today/LaterSheet";
 import { LoadNotes } from "@/components/today/LoadNotes";
 import { NowCard } from "@/components/today/NowCard";
@@ -30,20 +31,25 @@ import {
 import { dayKey } from "@/lib/dates";
 import { doneEntries } from "@/lib/done";
 import { startFocus, stopFocus } from "@/lib/focus";
+import { GLANCE_DAYS } from "@/lib/glance";
 import type { Task } from "@/lib/queries";
 import { useUser } from "@/lib/session";
 import { clock } from "@/lib/taskWhen";
 import { finishTask, moveTask, snoozeTask } from "@/lib/taskActions";
 import type { AgendaItem } from "@/lib/timeline";
+import { useIsWide } from "@/lib/useIsWide";
 import { useNow } from "@/lib/useNow";
+import { openZen } from "@/lib/zen";
 
+/** Today: a list to scroll on a phone, and everything at a glance on a laptop. */
 export function TodayClient() {
   const { id: userId } = useUser();
+  const wide = useIsWide();
   const router = useRouter();
   const capture = useCapture();
   const now = useNow();
   const today = dayKey(now);
-  const { lists, parts, known, day, running, view, rest } = useToday(userId, now);
+  const { lists, parts, known, day, running, view, rest } = useToday(userId, now, wide ? GLANCE_DAYS : 1);
   const { tasks } = lists;
 
   const [openId, setOpenId] = useState<string | null>(null);
@@ -151,58 +157,30 @@ export function TodayClient() {
     void moveTasks(userId, wrapChanges(left, droppedIds, now), message.filter(Boolean).join(", "));
   }
 
+  function start(task: Task) {
+    void startFocus(userId, task);
+    openZen(task.id);
+  }
+
   const nothingYet = view.mode === "clear" && known === "all";
-  return (
-    <Page wide className="lg:grid lg:grid-cols-[minmax(0,460px)_minmax(0,1fr)] lg:items-start lg:pb-0">
-      <div className="lg:sticky lg:top-0 lg:min-h-dvh lg:border-x-3 lg:border-line">
-        <NowCard
-          now={now}
-          day={rest}
-          view={view}
-          known={known}
-          hop={hop}
-          onFinish={finish}
-          onStart={(task) => void startFocus(userId, task)}
-          onStop={() => running && void stopFocus(userId, running)}
-          onLater={(task) => setLaterId(task.id)}
-          onOpen={actions.onOpen}
-          onAdd={() => capture.open()}
-        />
-        <Tiles day={day} lists={lists} />
-        {due && offer && <CheckinCard kind={due} onOpen={() => setSheet(due)} onClose={() => closeCheckin(due)} />}
-      </div>
+  const nowProps = {
+    now,
+    day: rest,
+    view,
+    known,
+    hop,
+    onFinish: finish,
+    onStart: start,
+    onStop: () => running && void stopFocus(userId, running),
+    onLater: (task: Task) => setLaterId(task.id),
+    onOpen: actions.onOpen,
+    onAdd: () => capture.open(),
+  };
+  const checkin = (className?: string) =>
+    due && offer && <CheckinCard kind={due} onOpen={() => setSheet(due)} onClose={() => closeCheckin(due)} className={className} />;
 
-      <div className="lg:pb-7">
-        <LoadState of={[tasks]}>
-          <LoadNotes parts={tasks.stale ? parts.filter((part) => !part.state.stale) : parts} />
-          <Section title="Up next">
-            {rest.upNext.length > 0 ? (
-              rows(rest.upNext)
-            ) : nothingYet ? (
-              <Empty>A free day. Tap + when something comes up.</Empty>
-            ) : (
-              <p className="text-body-md text-dim">No more timed plans today.</p>
-            )}
-          </Section>
-          {rest.anytime.length > 0 && <Section title="Any time today">{rows(rest.anytime)}</Section>}
-          {rest.overdue.length > 0 && (
-            <Section title="Overdue" tone="late" action={<Chip onClick={moveOverdue}>Move all to today</Chip>}>
-              {rows(rest.overdue, true)}
-            </Section>
-          )}
-          {rest.earlier.length > 0 && <Section title="Finished earlier">{rows(rest.earlier)}</Section>}
-          <Section>
-            <Link
-              href="/done"
-              className="mt-2.5 flex min-h-[52px] items-center justify-between border-t-3 border-line font-pixel text-[21px]"
-            >
-              See everything you finished
-              <Icon name="right" />
-            </Link>
-          </Section>
-        </LoadState>
-      </div>
-
+  const sheets = (
+    <>
       <TaskDetailSheet task={taskById(openId)} onClose={() => setOpenId(null)} />
       <LaterSheet task={taskById(laterId)} now={now} onClose={() => setLaterId(null)} onChoose={chooseLater} />
       <PlanSheet
@@ -220,6 +198,64 @@ export function TodayClient() {
         onClose={() => setSheet(null)}
         onSave={saveWrap}
       />
+    </>
+  );
+
+  if (wide) {
+    return (
+      <>
+        <LaptopHome
+          {...nowProps}
+          whole={day}
+          lists={lists}
+          parts={parts}
+          onFocus={() => running && openZen(running.task_id)}
+          onToggle={actions.onToggle}
+          onOpenTask={(task) => setOpenId(task.id)}
+          onMoveLate={moveOverdue}
+          checkin={checkin("mb-1.5 mt-1")}
+        />
+        {sheets}
+      </>
+    );
+  }
+
+  return (
+    <Page wide>
+      <NowCard {...nowProps} />
+      <Tiles day={day} lists={lists} />
+      {checkin()}
+
+      <LoadState of={[tasks]}>
+        <LoadNotes parts={tasks.stale ? parts.filter((part) => !part.state.stale) : parts} />
+        <Section title="Up next">
+          {rest.upNext.length > 0 ? (
+            rows(rest.upNext)
+          ) : nothingYet ? (
+            <Empty>A free day. Tap + when something comes up.</Empty>
+          ) : (
+            <p className="text-body-md text-dim">No more timed plans today.</p>
+          )}
+        </Section>
+        {rest.anytime.length > 0 && <Section title="Any time today">{rows(rest.anytime)}</Section>}
+        {rest.overdue.length > 0 && (
+          <Section title="Overdue" tone="late" action={<Chip onClick={moveOverdue}>Move all to today</Chip>}>
+            {rows(rest.overdue, true)}
+          </Section>
+        )}
+        {rest.earlier.length > 0 && <Section title="Finished earlier">{rows(rest.earlier)}</Section>}
+        <Section>
+          <Link
+            href="/done"
+            className="mt-2.5 flex min-h-[52px] items-center justify-between border-t-3 border-line font-pixel text-[21px]"
+          >
+            See everything you finished
+            <Icon name="right" />
+          </Link>
+        </Section>
+      </LoadState>
+
+      {sheets}
     </Page>
   );
 }

@@ -59,6 +59,16 @@ moveTask(userId, task, { due_date?, scheduled_for? }, message)   // with an Undo
 
 `apiFetch(path, init)` works like `fetch`. On the website it is same-origin. In the Android app it adds `NEXT_PUBLIC_SITE_URL` and an `Authorization: Bearer` header. On the server, `createClient()` in `src/lib/supabase/server.ts` accepts either the cookie or that header, so a route only needs `getUser()` as usual. Every API route checks `getUser()` itself and answers 401.
 
+## Today: a phone's list and a laptop's glance
+
+`TodayClient` holds the data and the actions for both. Under 1024 px it shows the phone's list. From 1024 px (`useIsWide()`) it shows `LaptopHome`: one screen without scrolling. On top is `World`, the day as a strip of land, with a box at the time of everything that has one, Tikk at the present and the sun or moon above. Below it are To do, Habits and Coming up. Where things go is worked out in `src/lib/glance.ts`, which has no React in it.
+
+What is on now, and the buttons for it, come from `src/components/today/now.tsx` in both, so they can't drift apart.
+
+## The focus page
+
+On a laptop, starting the timer opens a full-screen page (`src/components/zen/`) from any screen. Call `openZen(task.id)` from `src/lib/zen.ts` after `startFocus`. It returns false on a phone, where nothing opens. Leaving the page keeps the timer running, and the page closes by itself when the timer stops, also when another device stopped it.
+
 ## Notes, focus timer and calendar
 
 ```ts
@@ -105,7 +115,7 @@ Shared pieces come from `@/components/retro`:
 
 ```ts
 type Kind = "task" | "event" | "habit" | "note"
-type MonName = "tikk" | "tock" | "potto0" | "potto1" | "potto2" | "scribb"   // original pixel creatures
+type MonName = "tikk" | "tikkRest" | "tock" | "potto0" | "potto1" | "potto2" | "scribb" | "fire1" | "fire2" | "fire3"   // original pixel drawings
 kinds[kind]: { className, fill, text, mon, monName, label }     // className "k-task" makes bg-kind and text-kind-ink work inside
 pottoFor(days): MonName                                         // sprouts at 4 days, flowers at 21
 
@@ -114,9 +124,10 @@ Section { title?; tone?: "late"; action? }
 Hero   Rays   TimeRing { fraction; mon; hop?; onPoke?; label?; size? }   Mon { name; size? }   Icon { name; size?; weight?; filled? }
 Button { variant?: "main" | "plain" | "danger"; kind?; icon?; busy? }   ButtonLink   IconButton { icon; label; filled? }
 Chip { pressed?; danger?; icon? }   Segmented { label; value; options; onChange }   Pill { kind? }
-Row { kind; title; sub?; at?; done?; onToggle?; onOpen? }       // without onToggle it shows a coloured bar
+Row { kind; title; sub?; at?; done?; onToggle?; onOpen?; dense? }   // without onToggle it shows a coloured bar
 SwipeRow = Row & { onToggle; onSnooze?; snoozeLabel? }          // right = finish, left = snooze
 Sheet { open; onClose; title; full?; initialFocus? }            // keep it mounted and change `open`
+useDialog(panelRef, open, onClose)                              // from retro/useDialog: focus, Escape and Back for anything that covers the page
 Field { label; hint?; error?; as?: "input" | "select" | "textarea"; ...native props }
 LoadState { of: RowsState[]; rows?; skeleton? }                 // skeleton, error with "Try again", or "showing saved data"
 Empty { mon?; action? }                                         // only for a list that is truly empty
