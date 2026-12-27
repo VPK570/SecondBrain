@@ -50,6 +50,8 @@ const nextConfig = {
   reactStrictMode: true,
   // No page uses next/image, so the server that resizes pictures stays off.
   images: { unoptimized: true },
+  // In development its badge covers the Today tab.
+  devIndicators: false,
 };
 
 /**
