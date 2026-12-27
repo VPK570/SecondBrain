@@ -46,8 +46,9 @@ export function normalizePatch(task: Pick<Task, "status">, patch: TaskPatch): Ta
   return { ...patch, completed_at: patch.status === "done" ? new Date().toISOString() : null };
 }
 
-function needsCalendarSync(task: Task, patch: TaskPatch) {
-  const touched = "due_date" in patch || "status" in patch || "title" in patch;
+/** Whether a change to a task also changes its Google Calendar event. */
+export function needsCalendarSync(task: Task, patch: TaskPatch) {
+  const touched = ["due_date", "status", "title", "estimated_minutes"].some((field) => field in patch);
   return touched && (Boolean(task.due_date) || Boolean(patch.due_date) || Boolean(task.google_calendar_event_id));
 }
 
@@ -72,6 +73,7 @@ export function syncCalendar(task: Task) {
           title: task.title,
           dueDate: task.due_date,
           status: task.status,
+          minutes: task.estimated_minutes ?? null,
           eventId: known === undefined ? task.google_calendar_event_id : known,
         }),
       });
@@ -82,6 +84,11 @@ export function syncCalendar(task: Task) {
       return known;
     }
   });
+}
+
+/** Takes a deleted task's event out of Google Calendar. */
+export function removeCalendarEvent(task: Task) {
+  if (task.google_calendar_event_id || task.id in calendarWork) syncCalendar({ ...task, status: "done" });
 }
 
 function patchList(list: Task[] | undefined, id: string, patch: TaskPatch) {
@@ -213,9 +220,7 @@ export async function deleteTask(userId: string, task: Task) {
     request: () => supabase.from("tasks").delete().eq("id", task.id).select("id"),
     errorMsg: "Couldn't delete task",
   });
-  if (res.ok && (task.google_calendar_event_id || task.id in calendarWork)) {
-    syncCalendar({ ...task, status: "done" });
-  }
+  if (res.ok) removeCalendarEvent(task);
   return res.ok;
 }
 

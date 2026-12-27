@@ -22,7 +22,7 @@ export function SearchButton({ className }: { className?: string }) {
 
 export interface PageTopProps {
   title: string;
-  /** Shows a back arrow to this address. */
+  /** Shows a back arrow to this address. A computer has the sidebar instead of More, so none goes there. */
   back?: string;
   /** Extra buttons, before search. */
   children?: ReactNode;
@@ -33,7 +33,11 @@ export function PageTop({ title, back, children }: PageTopProps) {
   return (
     <header className="flex items-center justify-between gap-3 px-5 pb-1.5 pt-[18px]">
       {back && (
-        <Link href={back} aria-label="Back" className="-ml-3 grid h-11 w-11 shrink-0 place-items-center">
+        <Link
+          href={back}
+          aria-label="Back"
+          className={clsx("-ml-3 grid h-11 w-11 shrink-0 place-items-center", back === "/more" && "md:hidden")}
+        >
           <Icon name="left" />
         </Link>
       )}
