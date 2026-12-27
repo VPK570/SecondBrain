@@ -11,12 +11,18 @@ import { toast } from "@/lib/toast";
 import { CheckRow, SettingRow } from "./parts";
 import { useUserSettings } from "./useUserSettings";
 
+const notSetUp = (key: string) => `Google Calendar isn't set up on this server yet: ${key} is missing or empty.`;
+
 /** What Google or our own callback can answer, in words. */
 const PROBLEMS: Record<string, string> = {
   access_denied: "Google Calendar wasn't connected. You can try again any time.",
   invalid_state: "That took too long. Please connect again.",
   no_refresh_token: "Google didn't allow lasting access. Remove Second Brain at myaccount.google.com/permissions, then connect again.",
   db_save_failed: "The connection couldn't be saved. Please try again.",
+  missing_client_id: notSetUp("GOOGLE_CALENDAR_CLIENT_ID"),
+  missing_client_secret: notSetUp("GOOGLE_CALENDAR_CLIENT_SECRET"),
+  missing_redirect_uri: notSetUp("GOOGLE_CALENDAR_REDIRECT_URI"),
+  missing_service_key: notSetUp("SUPABASE_SERVICE_ROLE_KEY"),
 };
 const PROBLEM = "Google Calendar couldn't be connected. Please try again.";
 
