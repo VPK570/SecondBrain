@@ -4,15 +4,38 @@ What has changed in Second Brain, newest first. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## 2026-12-27
+
+A new look, faster loading and an Android app ([#33](https://github.com/VPK570/SecondBrain/pull/33)). Run migrations 017 to 021 before deploying it.
+
 ### Added
 
+- A calendar page. Add, move and delete Google Calendar events, and drag tasks onto a free time.
+- A notes page, and a search across tasks, notes, projects and events.
+- One box behind the **+** that adds, changes and finds things. Simple sentences work without AI.
+- Morning and evening check-ins, a focus timer, and a Done page that shows where your time went.
+- An Android app: reminders that work offline, a "Now / Next" line, widgets, a scroll pause, screen time and voice.
+- A light theme.
+- Undo after finishing, snoozing or moving a task.
+- Browser tests that use a pretend database, and an architecture guide.
 - Guides for contributors: contributing guide, code of conduct, security policy, issue forms and a pull request template.
 - This changelog.
 
 ### Changed
 
-- The README now has a full setup guide, including the table permissions that new Supabase projects need.
+- A retro look with original pixel creatures, on every page.
+- Pages open at once with the data saved on your device, then refresh.
+- Next.js 15 and React 19.
+- The README now has a full setup guide.
 - The roadmap matches what the app does today.
+
+### Fixed
+
+- A list that can't be loaded now says so, and names the missing database update, instead of looking empty.
+
+### Security
+
+- Next.js 14 is replaced, which closes several security holes in it.
 
 ## 2026-12-24
 
