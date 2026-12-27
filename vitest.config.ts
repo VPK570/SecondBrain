@@ -2,6 +2,8 @@ import { defineConfig } from "vitest/config";
 import path from "path";
 
 export default defineConfig({
+  // tsconfig.json leaves JSX for Next.js to convert. The tests run without Next.js.
+  oxc: { jsx: { runtime: "automatic" } },
   test: {
     environment: "happy-dom",
     globals: true,
