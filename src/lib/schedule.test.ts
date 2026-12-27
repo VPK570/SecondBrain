@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildSchedule, dedupeEvents, eventOnDay, normalizeEvent, type CalendarEvent } from "./schedule";
+import { dedupeEvents, eventOnDay, normalizeEvent, type CalendarEvent } from "./schedule";
 
 function ev(partial: Partial<CalendarEvent>): CalendarEvent {
   return {
@@ -72,29 +72,5 @@ describe("eventOnDay", () => {
     const e = ev({ allDay: false, start: at(2026, 3, 10, 0), end: at(2026, 3, 10, 0) });
     expect(eventOnDay(e, "2026-03-10")).toBe(true);
     expect(eventOnDay(e, "2026-03-09")).toBe(false);
-  });
-});
-
-describe("buildSchedule", () => {
-  const day = "2026-03-10";
-  it("merges events and timed tasks, all-day first then by time", () => {
-    const items = buildSchedule(
-      [
-        ev({ id: "lunch", title: "Lunch", allDay: false, start: at(2026, 3, 10, 12), end: at(2026, 3, 10, 13) }),
-        ev({ id: "hol", title: "Holiday" }),
-        ev({ id: "tomorrow", allDay: false, start: at(2026, 3, 11, 9), end: at(2026, 3, 11, 10) }),
-      ],
-      [
-        { id: "t1", title: "Call", status: "todo", due_date: at(2026, 3, 10, 9) },
-        { id: "t2", title: "Done", status: "done", due_date: at(2026, 3, 10, 10) },
-        { id: "t3", title: "All-day task", status: "todo", due_date: "2026-03-10T00:00:00+00:00" },
-        { id: "t4", title: "No date", status: "todo", due_date: null },
-      ],
-      day
-    );
-    expect(items.map((i) => i.title)).toEqual(["Holiday", "Call", "Lunch"]);
-  });
-  it("is empty with nothing scheduled", () => {
-    expect(buildSchedule([], [], day)).toEqual([]);
   });
 });

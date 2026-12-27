@@ -1,32 +1,33 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, JetBrains_Mono, Space_Grotesk } from "next/font/google";
+import { Anton, Jersey_20, Space_Grotesk } from "next/font/google";
 import "./globals.css";
 import { SwCleanup } from "@/components/shared/SwCleanup";
+import { THEME_COLORS, themeScript } from "@/components/retro/theme";
 
 export const viewport: Viewport = {
-  themeColor: "#121413",
+  themeColor: [
+    { media: "(prefers-color-scheme: dark)", color: THEME_COLORS.dark },
+    { media: "(prefers-color-scheme: light)", color: THEME_COLORS.light },
+  ],
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
+  // Keeps sheets and their buttons above the on-screen keyboard.
+  interactiveWidget: "resizes-content",
 };
 
-const inter = Inter({
+const title = Anton({ weight: "400", subsets: ["latin"], variable: "--font-title", display: "swap" });
+
+const pixel = Jersey_20({
+  weight: "400",
   subsets: ["latin"],
-  variable: "--font-inter",
+  variable: "--font-pixel",
   display: "swap",
+  // Next has no size data for this font and would warn on every build.
+  adjustFontFallback: false,
 });
 
-const spaceGrotesk = Space_Grotesk({
-  subsets: ["latin"],
-  variable: "--font-space-grotesk",
-  display: "swap",
-});
-
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ["latin"],
-  variable: "--font-jetbrains-mono",
-  display: "swap",
-});
+const body = Space_Grotesk({ subsets: ["latin"], variable: "--font-body", display: "swap" });
 
 export const metadata: Metadata = {
   title: "Second Brain",
@@ -54,11 +55,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html
-      lang="en"
-      className={`${inter.variable} ${spaceGrotesk.variable} ${jetbrainsMono.variable} dark`}
-    >
-      <body className="min-h-screen bg-background font-sans text-foreground antialiased">
+    // The script below sets data-theme before React starts, so the attribute differs from the server's.
+    <html lang="en" className={`${title.variable} ${pixel.variable} ${body.variable}`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+      </head>
+      <body className="min-h-screen">
         {children}
         <SwCleanup />
       </body>

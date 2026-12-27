@@ -1,74 +1,82 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
-import { Check, Inbox, Loader2, RotateCcw } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
-import { runMutation } from "@/lib/mutate";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Button, ButtonLink, Mon, Page, PageTop, Section } from "@/components/retro";
+import { captureOrQueue, type CaptureResult } from "@/lib/offline/send";
+import { useUser } from "@/lib/session";
+import { buildShareBody } from "@/lib/shareBody";
 
-type State = "saving" | "saved" | "error" | "empty";
+const TITLES: Record<CaptureResult | "saving", string> = {
+  saving: "Saving...",
+  sent: "Saved to your inbox",
+  queued: "Kept on this phone. It goes to your inbox when you are online.",
+  failed: "This couldn't be saved. Try again in a moment.",
+};
 
-export function ShareClient({ userId, body }: { userId: string; body: string }) {
-  const [state, setState] = useState<State>(body ? "saving" : "empty");
-  const started = useRef(false);
+/**
+ * Saves what another app shared. The website's share menu and the Android app
+ * both put it in the address. It stays there until it is saved, so a reload tries again.
+ */
+export function ShareClient() {
+  const { id: userId } = useUser();
+  const params = useSearchParams();
+  const incoming = buildShareBody({ title: params.get("title"), text: params.get("text"), url: params.get("url") });
+  const [body, setBody] = useState("");
+  const [state, setState] = useState<CaptureResult | "saving">("saving");
+  const saving = useRef("");
 
-  async function save() {
-    setState("saving");
-    const supabase = createClient();
-    const res = await runMutation({
-      request: () =>
-        supabase
-          .from("inbox_items")
-          .insert({ user_id: userId, body, source: "share", state: "inbox", suggested_type: "note" })
-          .select("id"),
-      revalidateKeys: [`inbox_items:${userId}`],
-      errorMsg: "Couldn't save shared item",
-    });
-    setState(res.ok ? "saved" : "error");
-    // Drop the query string so a reload doesn't save it twice.
-    if (res.ok) window.history.replaceState(null, "", "/share");
-  }
+  const save = useCallback(
+    async (text: string) => {
+      if (saving.current === text) return;
+      saving.current = text;
+      setBody(text);
+      setState("saving");
+      const result = await captureOrQueue({ kind: "inbox", userId, body: text, suggestedType: "note", source: "share" }).catch(
+        (): CaptureResult => "failed"
+      );
+      // Something else was shared in the meantime, and that is on screen now.
+      if (saving.current !== text) return;
+      saving.current = "";
+      setState(result);
+      // Not history.state: with it, Next.js wouldn't notice, and sharing the same thing again would do nothing.
+      if (result !== "failed") window.history.replaceState(null, "", "/share");
+    },
+    [userId]
+  );
 
   useEffect(() => {
-    if (!body || started.current) return;
-    started.current = true;
-    void save();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (incoming) void save(incoming);
+  }, [incoming, save]);
 
+  const text = body || incoming;
   return (
-    <div className="mx-auto flex min-h-[60vh] w-full max-w-[480px] flex-col items-center justify-center gap-md px-gutter text-center">
-      <div className="flex h-14 w-14 items-center justify-center rounded-full bg-primary-container/15 text-primary">
-        {state === "saving" ? <Loader2 className="h-7 w-7 animate-spin" /> : state === "saved" ? <Check className="h-7 w-7" /> : <Inbox className="h-7 w-7" />}
-      </div>
-      <h1 className="font-headline-sm text-headline-sm text-on-surface">
-        {state === "saving" && "Saving to Inbox…"}
-        {state === "saved" && "Saved to Inbox"}
-        {state === "error" && "Couldn't save"}
-        {state === "empty" && "Nothing was shared"}
-      </h1>
-      {body && (
-        <p className="max-h-40 w-full overflow-hidden whitespace-pre-wrap break-words rounded-xl bg-surface-container p-md text-left font-body-md text-body-md text-on-surface-variant">
-          {body}
-        </p>
-      )}
-      <div className="flex gap-sm">
-        {state === "error" && (
-          <button
-            type="button"
-            onClick={save}
-            className="flex h-11 items-center gap-2 rounded-xl bg-primary-container px-md font-label-md text-label-md text-on-primary-container"
-          >
-            <RotateCcw className="h-4 w-4" /> Retry
-          </button>
+    <Page>
+      <PageTop title="Shared" back="/inbox" />
+      <Section>
+        <div role="status" className="flex items-center gap-3.5">
+          <Mon name="scribb" size={64} className={text && state === "sent" ? "animate-hop" : undefined} />
+          <p className="min-w-0 flex-1 font-pixel text-pixel-lg">
+            {text ? TITLES[state] : "Nothing was shared. Pick Second Brain in another app's share menu."}
+          </p>
+        </div>
+        {text && (
+          <p className="pixel-box mx-[3px] mt-5 max-h-[45vh] overflow-y-auto whitespace-pre-wrap break-words bg-panel p-3.5 text-body-md">
+            {text}
+          </p>
         )}
-        <Link
-          href="/"
-          className="flex h-11 items-center rounded-xl bg-surface-container-high px-md font-label-md text-label-md text-on-surface"
-        >
-          Open Inbox
-        </Link>
-      </div>
-    </div>
+        <div className="mx-[3px] mt-6 flex flex-wrap gap-3">
+          {text && state === "failed" && (
+            <Button variant="main" icon="loop" onClick={() => void save(text)}>
+              Try again
+            </Button>
+          )}
+          <ButtonLink href="/inbox" variant={state === "failed" ? "plain" : "main"}>
+            Open inbox
+          </ButtonLink>
+          <ButtonLink href="/today">Go to Today</ButtonLink>
+        </div>
+      </Section>
+    </Page>
   );
 }

@@ -1,34 +1,66 @@
-import { describe, it, expect, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// Mock supabase server client — the route does: const supabase = await createClient(); supabase.auth.exchangeCodeForSession(code)
+const exchangeCodeForSession = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/supabase/server", () => ({
-  createClient: vi.fn().mockResolvedValue({
-    auth: {
-      exchangeCodeForSession: vi.fn().mockResolvedValue({ error: { message: "invalid" } }),
-    },
-  }),
+  createClient: async () => ({ auth: { exchangeCodeForSession } }),
 }));
 
 import { GET } from "./route";
 
+const SITE = "https://brain.example";
+async function land(query: string) {
+  const res = await GET(new Request(`${SITE}/auth/callback${query}`));
+  expect(res.status).toBeGreaterThanOrEqual(300);
+  expect(res.status).toBeLessThan(400);
+  return res.headers.get("location");
+}
+const withNext = (next: string) => land(`?code=ok&next=${encodeURIComponent(next)}`);
+
+beforeEach(() => {
+  exchangeCodeForSession.mockReset();
+  exchangeCodeForSession.mockResolvedValue({ error: null });
+});
+
 describe("GET /auth/callback", () => {
-  it("redirects to /login with error when no code provided", async () => {
-    const url = new URL("http://localhost:3000/auth/callback");
-    const req = new Request(url.toString());
-
-    const res = await GET(req);
-
-    expect(res).toBeDefined();
-    expect(res.status).toBeGreaterThanOrEqual(300);
+  it("goes back to /login with an error when there is no code", async () => {
+    expect(await land("")).toBe(`${SITE}/login?error=auth_failed`);
+    expect(exchangeCodeForSession).not.toHaveBeenCalled();
   });
 
-  it("redirects to /login with error when code is invalid", async () => {
-    const url = new URL("http://localhost:3000/auth/callback?code=invalid_code");
-    const req = new Request(url.toString());
+  it("goes back to /login with an error when the code is invalid", async () => {
+    exchangeCodeForSession.mockResolvedValue({ error: { message: "invalid" } });
+    expect(await land("?code=bad&next=/tasks")).toBe(`${SITE}/login?error=auth_failed`);
+  });
 
-    const res = await GET(req);
+  it("says what went wrong, but never repeats text from the address", async () => {
+    expect(await land("?error=access_denied&error_code=otp_expired&error_description=Call+me")).toBe(`${SITE}/login?error=link_expired`);
+    expect(await land("?error=access_denied")).toBe(`${SITE}/login?error=cancelled`);
+    exchangeCodeForSession.mockResolvedValue({ error: { message: "both auth code and code verifier should be non-empty" } });
+    expect(await land("?code=ok")).toBe(`${SITE}/login?error=other_browser`);
+  });
 
-    expect(res).toBeDefined();
-    expect(res.status).toBeGreaterThanOrEqual(300);
+  it("goes home, or to the page that was asked for", async () => {
+    expect(await land("?code=ok")).toBe(`${SITE}/`);
+    expect(await withNext("/tasks")).toBe(`${SITE}/tasks`);
+    expect(await withNext("/project?id=1#notes")).toBe(`${SITE}/project?id=1#notes`);
+  });
+
+  it.each([
+    "@evil.com",
+    ".evil.com",
+    ":80@evil.com",
+    "//evil.com",
+    "///evil.com",
+    "/\\evil.com",
+    "\\\\evil.com",
+    "/\t/evil.com",
+    "/\n/evil.com",
+    "/.//evil.com",
+    "/x/..//evil.com",
+    "https://evil.com",
+    "javascript:alert(1)",
+    "tasks",
+  ])("never leaves the site for next=%j", async (next) => {
+    expect(await withNext(next)).toBe(`${SITE}/`);
   });
 });

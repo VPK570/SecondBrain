@@ -1,0 +1,29 @@
+# Installed packages
+node_modules/
+
+# The web screens, made by "npm run mobile:web"
+www/
+.web-build/
+
+# Copied or written by "npx cap sync android"
+android/app/src/main/assets/public/
+android/app/src/main/assets/capacitor.config.json
+android/app/src/main/assets/capacitor.plugins.json
+android/app/src/main/res/xml/config.xml
+android/capacitor-cordova-android-plugins/
+
+# Android build output and settings of one computer
+.gradle/
+build/
+.cxx/
+.idea/
+*.iml
+local.properties
+*.apk
+*.aab
+*.hprof
+
+# Signing keys never go in the repository
+*.jks
+*.keystore
+*.p12

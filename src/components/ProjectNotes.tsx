@@ -1,48 +1,20 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
-import dynamic from "next/dynamic";
-import { createClient } from "@/lib/supabase/client";
-import { runMutation } from "@/lib/mutate";
+import { DraftStatus } from "@/components/tasks/DraftStatus";
+import { LazyEditor } from "@/components/tasks/LazyEditor";
+import { useDraft } from "@/lib/drafts";
+import { updateProject } from "@/lib/projectActions";
+import type { Project } from "@/lib/queries";
 
-const BlockNoteEditor = dynamic(() => import("./shared/BlockNoteEditor"), {
-  ssr: false,
-  loading: () => <div className="min-h-[400px] animate-pulse bg-surface-container-low rounded" />,
-});
-
-interface ProjectNotesProps {
-  projectId: string;
-  initialNotes: string;
-}
-
-export function ProjectNotes({ projectId, initialNotes }: ProjectNotesProps) {
-  const [saving, setSaving] = useState(false);
-  const supabase = createClient();
-  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const save = useCallback(
-    (content: string) => {
-      if (saveTimer.current) clearTimeout(saveTimer.current);
-      saveTimer.current = setTimeout(async () => {
-        setSaving(true);
-        await runMutation({
-          request: () => supabase.from("projects").update({ notes: JSON.parse(content) }).eq("id", projectId).select("id"),
-          errorMsg: "Couldn't save notes",
-        });
-        setSaving(false);
-      }, 1000);
-    },
-    [projectId, supabase]
+/** A project's own notes. They save while you type. */
+export function ProjectNotes({ userId, project }: { userId: string; project: Project }) {
+  const notes = useDraft<unknown>(`project:${project.id}:notes`, project.notes, (value) =>
+    updateProject(userId, project, { notes: value as string })
   );
-
   return (
-    <div className="relative">
-      {saving && (
-        <div className="absolute top-sm right-sm font-label-md text-label-md text-muted-foreground bg-surface-container px-xs py-[2px] rounded z-10">
-          Saving...
-        </div>
-      )}
-      <BlockNoteEditor initialContent={initialNotes} onChange={save} />
+    <div onBlur={notes.flush}>
+      <LazyEditor value={notes.value} onChange={notes.set} />
+      <DraftStatus of={[notes]} />
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { parseLocalDate } from "@/lib/parseLocalDate";
+import { dueDay } from "@/lib/dates";
 
 interface HasDueDate {
   due_date: string | null;
@@ -22,9 +22,7 @@ export function groupByDay<T extends HasDueDate>(tasks: T[]): { label: string; t
 
   for (const task of tasks) {
     if (!task.due_date) continue;
-    const dateStr = task.due_date.split("T")[0];
-    const date = parseLocalDate(dateStr);
-    const label = getDayLabel(date);
+    const label = getDayLabel(dueDay(task.due_date));
 
     if (!groups.has(label)) groups.set(label, []);
     groups.get(label)!.push(task);

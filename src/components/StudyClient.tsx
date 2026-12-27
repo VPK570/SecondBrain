@@ -1,206 +1,97 @@
 "use client";
 
-import { useState, useMemo } from "react";
-import {
-  BookOpen,
-  TrendingUp,
-  ClipboardList,
-  FileText,
-  Clock,
-} from "lucide-react";
-import {
-  useSubjects,
-  useTopics,
-  useStudySessions,
-  useAssessments,
-  useAssignments,
-  type Subject,
-  type Topic,
-  type StudySession,
-  type Assessment,
-  type Assignment,
-} from "@/lib/queries";
-import { daysUntil } from "@/lib/smartRevision";
-import { SubjectsTab } from "@/components/study/SubjectsTab";
-import { RevisionTab } from "@/components/study/RevisionTab";
+import { useState } from "react";
+import { Chip, LoadState, Page, PageTop, Section } from "@/components/retro";
 import { AssessmentsTab } from "@/components/study/AssessmentsTab";
 import { AssignmentsTab } from "@/components/study/AssignmentsTab";
+import { Deadlines } from "@/components/study/Deadlines";
+import { RevisionTab } from "@/components/study/RevisionTab";
+import { daysText, nextExam, studyDeadlines, weekMinutes } from "@/components/study/studyFacts";
+import { StudySheet, type StudyEdit } from "@/components/study/StudySheet";
+import { SubjectsTab } from "@/components/study/SubjectsTab";
+import { dayKey } from "@/lib/dates";
+import { useAssessments, useAssignments, useStudySessions, useSubjects, useTopics } from "@/lib/queries";
+import { useUser } from "@/lib/session";
+import { durationText } from "@/lib/timeline";
+import { useNow } from "@/lib/useNow";
 
-interface StudyClientProps {
-  userId: string;
-  initialSubjects: Subject[];
-  initialTopics: Topic[];
-  initialSessions: StudySession[];
-  initialAssessments: Assessment[];
-  initialAssignments: Assignment[];
-}
-
-type Tab = "subjects" | "revision" | "assessments" | "assignments";
-
-const TABS: { key: Tab; label: string; icon: React.ElementType }[] = [
-  { key: "subjects", label: "Subjects", icon: BookOpen },
-  { key: "revision", label: "Revision", icon: TrendingUp },
-  { key: "assessments", label: "Assessments", icon: ClipboardList },
-  { key: "assignments", label: "Assignments", icon: FileText },
+type Tab = "subjects" | "revision" | "tests" | "assignments";
+const TABS: { value: Tab; label: string }[] = [
+  { value: "subjects", label: "Subjects" },
+  { value: "revision", label: "Revision" },
+  { value: "tests", label: "Tests" },
+  { value: "assignments", label: "Assignments" },
 ];
 
-export function StudyClient({
-  userId,
-  initialSubjects,
-  initialTopics,
-  initialSessions,
-  initialAssessments,
-  initialAssignments,
-}: StudyClientProps) {
+export function StudyClient() {
+  const { id: userId } = useUser();
+  const now = useNow();
   const [tab, setTab] = useState<Tab>("subjects");
-  const { subjects, mutate: mutateSubjects } = useSubjects(userId, initialSubjects);
-  const { topics, mutate: mutateTopics } = useTopics(userId, initialTopics);
-  const { sessions, mutate: mutateSessions } = useStudySessions(userId, initialSessions);
-  const { assessments, mutate: mutateAssessments } = useAssessments(userId, initialAssessments);
-  const { assignments, mutate: mutateAssignments } = useAssignments(userId, initialAssignments);
+  const [edit, setEdit] = useState<StudyEdit | null>(null);
+  const subjectList = useSubjects(userId);
+  const topicList = useTopics(userId);
+  const sessionList = useStudySessions(userId);
+  const assessmentList = useAssessments(userId);
+  const assignmentList = useAssignments(userId);
+  const { subjects } = subjectList;
+  const { topics } = topicList;
+  const { sessions } = sessionList;
+  const { assessments } = assessmentList;
+  const { assignments } = assignmentList;
 
-  // KPI calculations
-  const thisWeekHours = useMemo(() => {
-    const weekAgo = new Date();
-    weekAgo.setDate(weekAgo.getDate() - 7);
-    const weekAgoStr = weekAgo.toISOString().split("T")[0];
-    return sessions
-      .filter((s) => s.date >= weekAgoStr)
-      .reduce((sum, s) => sum + s.duration_minutes, 0) / 60;
-  }, [sessions]);
-
-  const nearestExam = useMemo(() => {
-    const future = subjects
-      .filter((s) => s.exam_date)
-      .map((s) => ({ name: s.name, days: daysUntil(s.exam_date!) }))
-      .filter((e) => e.days !== null && e.days >= 0)
-      .sort((a, b) => a.days! - b.days!);
-    return future[0] ?? null;
-  }, [subjects]);
-
-  const topicsForUser = topics; // all topics belong to this user
-  const totalTopics = topicsForUser.length;
-  const studiedTopics = topicsForUser.filter(
-    (t) => t.confidence !== "not_started"
-  ).length;
-
-  const assignmentsDueSoon = useMemo(() => {
-    const today = new Date().toISOString().split("T")[0];
-    return assignments.filter((a) => a.status !== "done" && a.due_date >= today).length;
-  }, [assignments]);
-
-  const kpis = [
+  const today = dayKey(now);
+  const exam = nextExam(subjects, today);
+  const facts = [
+    { value: durationText(weekMinutes(sessions, today)), label: "in 7 days" },
     {
-      icon: Clock,
-      value: thisWeekHours.toFixed(1),
-      label: "Hours This Week",
+      value: `${topics.filter((topic) => topic.confidence !== "not_started").length} of ${topics.length}`,
+      label: "topics started",
     },
-    {
-      icon: TrendingUp,
-      value: `${studiedTopics}/${totalTopics}`,
-      label: "Topics Covered",
-    },
-    {
-      icon: BookOpen,
-      value: nearestExam ? `${nearestExam.days}d` : "—",
-      label: nearestExam ? `Next: ${nearestExam.name}` : "No Exam Set",
-    },
-    {
-      icon: FileText,
-      value: assignmentsDueSoon,
-      label: "Assignments Due",
-    },
+    ...(exam ? [{ value: daysText(exam.days), label: `${exam.name} exam` }] : []),
   ];
 
   return (
-    <div className="w-full max-w-[1200px] mx-auto px-margin-mobile md:px-margin-desktop py-md">
-      {/* Header */}
-      <div className="flex items-end justify-between mb-lg">
-        <div>
-          <h2 className="font-headline-lg text-headline-lg text-foreground tracking-tight mb-xs">
-            Study Tracker
-          </h2>
-          <p className="font-body-md text-body-md text-muted-foreground">
-            {subjects.length > 0
-              ? `${subjects.length} subject${subjects.length !== 1 ? "s" : ""} · ${topicsForUser.length} topics`
-              : "Add your first subject to get started"}
-          </p>
-        </div>
-      </div>
-
-      {/* KPI Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-gutter mb-lg">
-        {kpis.map((kpi) => (
-          <div
-            key={kpi.label}
-            className="surface-1 rounded-lg p-md transition-all duration-200"
-          >
-            <div className="flex items-center justify-between mb-sm">
-              <kpi.icon className="w-5 h-5 text-muted-foreground" />
+    <Page wide>
+      <PageTop title="Study" back="/more" />
+      <LoadState of={[subjectList, topicList, sessionList, assessmentList, assignmentList]} rows={6}>
+        <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start lg:gap-4">
+          {subjects.length > 0 && (
+            <div className="lg:order-2">
+              <Deadlines
+                userId={userId}
+                deadlines={studyDeadlines(subjects, assessments, assignments, today)}
+                subjects={subjects}
+                now={now}
+                onEdit={setEdit}
+              />
+              <Section>
+                <dl className="flex gap-5 border-y-3 border-line py-3">
+                  {facts.map((fact) => (
+                    <div key={fact.label} className="flex min-w-0 flex-1 flex-col-reverse justify-end">
+                      <dt className="line-clamp-2 break-words text-sub text-dim">{fact.label}</dt>
+                      <dd className="font-pixel text-pixel-lg">{fact.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </Section>
             </div>
-            <span className="font-headline-lg text-headline-lg text-foreground font-semibold tracking-tight">
-              {kpi.value}
-            </span>
-            <span className="font-body-md text-body-md text-muted-foreground mt-xs block">
-              {kpi.label}
-            </span>
-          </div>
-        ))}
-      </div>
-
-      {/* Tab Bar */}
-      <div className="flex gap-xs mb-lg border-b border-outline-variant overflow-x-auto">
-        {TABS.map((t) => (
-          <button
-            key={t.key}
-            onClick={() => setTab(t.key)}
-            className={`flex items-center gap-sm px-md py-sm font-body-md text-body-md whitespace-nowrap border-b-2 transition-colors ${
-              tab === t.key
-                ? "border-primary-container text-foreground font-medium"
-                : "border-transparent text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            <t.icon className="w-4 h-4" />
-            {t.label}
-          </button>
-        ))}
-      </div>
-
-      {/* Tab Content */}
-      {tab === "subjects" && (
-        <SubjectsTab
-          userId={userId}
-          subjects={subjects}
-          topics={topicsForUser}
-          sessions={sessions}
-          mutateSubjects={mutateSubjects}
-          mutateTopics={mutateTopics}
-          mutateSessions={mutateSessions}
-        />
-      )}
-      {tab === "revision" && (
-        <RevisionTab
-          subjects={subjects}
-          topics={topicsForUser}
-          sessions={sessions}
-        />
-      )}
-      {tab === "assessments" && (
-        <AssessmentsTab
-          userId={userId}
-          subjects={subjects}
-          assessments={assessments}
-          mutateAssessments={mutateAssessments}
-        />
-      )}
-      {tab === "assignments" && (
-        <AssignmentsTab
-          userId={userId}
-          subjects={subjects}
-          assignments={assignments}
-          mutateAssignments={mutateAssignments}
-        />
-      )}
-    </div>
+          )}
+          <Section className="min-w-0">
+            <div role="group" aria-label="Show" className="mb-5 grid grid-cols-2 gap-3 p-[3px] sm:flex">
+              {TABS.map(({ value, label }) => (
+                <Chip key={value} pressed={tab === value} className="justify-center" onClick={() => setTab(value)}>
+                  {label}
+                </Chip>
+              ))}
+            </div>
+            {tab === "subjects" && <SubjectsTab {...{ subjects, topics, sessions, now }} onEdit={setEdit} />}
+            {tab === "revision" && <RevisionTab {...{ subjects, topics, now }} onEdit={setEdit} />}
+            {tab === "tests" && <AssessmentsTab {...{ subjects, assessments, now }} onEdit={setEdit} />}
+            {tab === "assignments" && <AssignmentsTab {...{ userId, subjects, assignments, now }} onEdit={setEdit} />}
+          </Section>
+        </div>
+      </LoadState>
+      <StudySheet {...{ userId, edit, subjects, topics }} onEdit={setEdit} onClose={() => setEdit(null)} />
+    </Page>
   );
 }

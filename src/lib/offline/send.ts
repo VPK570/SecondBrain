@@ -2,7 +2,9 @@
 
 import { mutate } from "swr";
 import { createClient } from "@/lib/supabase/client";
-import { normalizePatch, syncCalendar, taskKeys } from "@/lib/taskActions";
+import { runMutation } from "@/lib/mutate";
+import { deleteTask, normalizePatch, syncCalendar, taskKeys } from "@/lib/taskActions";
+import { toast } from "@/lib/toast";
 import { blobToBase64, requestAiParse } from "@/lib/ai/client";
 import { applyAiResult } from "@/lib/ai/apply";
 import type { Task } from "@/lib/queries";
@@ -25,7 +27,10 @@ function outcomeOf(error: PgError | null): SendOutcome {
   return isNetworkError(error.message) ? "network" : "error";
 }
 
-async function sendTask(item: Extract<QueuedCapture, { kind: "task" }>): Promise<SendOutcome> {
+type QueuedTask = Extract<QueuedCapture, { kind: "task" }>;
+type QueuedText = Extract<QueuedCapture, { kind: "task" | "inbox" }>;
+
+async function sendTask(item: QueuedTask): Promise<{ outcome: SendOutcome; task?: Task }> {
   const row = {
     status: "todo",
     ...normalizePatch({ status: "todo" }, item.fields),
@@ -33,13 +38,13 @@ async function sendTask(item: Extract<QueuedCapture, { kind: "task" }>): Promise
     client_id: item.clientId,
   };
   const { data, error } = await supabase.from("tasks").insert(row).select("*").maybeSingle();
-  if (!error && !data) return "error"; // silent RLS block
+  if (!error && !data) return { outcome: "error" }; // silent RLS block
   const outcome = outcomeOf(error);
   if (outcome === "ok") {
     if (data?.due_date) syncCalendar(data as Task);
     await Promise.all(taskKeys(item.userId, item.fields.project_id).map((k) => mutate(k)));
   }
-  return outcome;
+  return { outcome, task: (data as Task | null) ?? undefined };
 }
 
 async function sendInbox(item: Extract<QueuedCapture, { kind: "inbox" }>): Promise<SendOutcome> {
@@ -80,14 +85,18 @@ async function sendVoice(item: Extract<QueuedCapture, { kind: "voice" }>): Promi
     // Keep the transcript (item is already queued) so a retry never calls the AI twice.
     await idbStorage.put({ ...item, parsed });
   }
-  if (!parsed.items.length) return "ok";
-  await applyAiResult(item.userId, parsed, { source: "voice" });
-  return "ok";
+  const { failed, tasks, unsure, notes } = await applyAiResult(item.userId, parsed, { source: "voice" });
+  if (!failed && parsed.items.length) return "ok";
+  // None of it was saved, so the whole clip can go again without making doubles.
+  if (failed && !tasks && !unsure && !notes) return isNetworkError(null) ? "network" : "error";
+  // Something is missing, or the AI saw nothing to save in it. Keep the words.
+  if (!parsed.transcript.trim()) return "ok";
+  return sendInbox({ ...item, kind: "inbox", body: parsed.transcript, suggestedType: "note", source: "voice" });
 }
 
 /** Sends one queued capture. Used by the flusher for items already in IndexedDB. */
-export function sendCapture(item: QueuedCapture): Promise<SendOutcome> {
-  if (item.kind === "task") return sendTask(item);
+export async function sendCapture(item: QueuedCapture): Promise<SendOutcome> {
+  if (item.kind === "task") return (await sendTask(item)).outcome;
   if (item.kind === "inbox") return sendInbox(item);
   return sendVoice(item);
 }
@@ -96,27 +105,61 @@ export type CaptureResult = "sent" | "queued" | "failed";
 
 type TextCapture = Extract<NewCapture, { kind: "task" | "inbox" }>;
 
+export interface Captured {
+  result: CaptureResult;
+  /** The new task, when it reached the database. */
+  task?: Task;
+  /** Takes it back, wherever it is by then. */
+  undo: () => Promise<boolean>;
+}
+
 /**
  * Save a typed capture now if possible; if the device is offline or the
  * request can't reach the server, keep it in the offline queue instead.
  * The same client_id is reused, so a request that did land is not duplicated.
  */
-export async function captureOrQueue(capture: TextCapture): Promise<CaptureResult> {
-  const item = toQueued(capture) as Extract<QueuedCapture, { kind: "task" | "inbox" }>;
+export async function capture(input: TextCapture): Promise<Captured> {
+  const item = toQueued(input) as QueuedText;
+  const undo = () => takeBack(item);
   const offline = typeof navigator !== "undefined" && navigator.onLine === false;
   if (!offline) {
     let outcome: SendOutcome;
+    let task: Task | undefined;
     try {
-      outcome = item.kind === "task" ? await sendTask(item) : await sendInbox(item);
+      if (item.kind === "task") ({ outcome, task } = await sendTask(item));
+      else outcome = await sendInbox(item);
     } catch (e) {
       outcome = isNetworkError((e as Error)?.message) ? "network" : "error";
     }
-    if (outcome === "ok") return "sent";
-    if (outcome === "error") return "failed";
+    if (outcome === "ok") return { result: "sent", task, undo };
+    if (outcome === "error") return { result: "failed", undo };
   }
-  if (!queueAvailable()) return "failed";
+  if (!queueAvailable()) return { result: "failed", undo };
   await idbStorage.put(item);
-  return "queued";
+  return { result: "queued", undo };
+}
+
+export const captureOrQueue = async (input: TextCapture): Promise<CaptureResult> => (await capture(input)).result;
+
+/** It may still wait on this device, or have been sent since. */
+async function takeBack(item: QueuedText): Promise<boolean> {
+  const { clientId, userId } = item;
+  if (queueAvailable() && (await idbStorage.all()).some((waiting) => waiting.clientId === clientId)) {
+    await idbStorage.remove(clientId);
+    return true;
+  }
+  if (item.kind === "task") {
+    const { data } = await supabase.from("tasks").select("*").eq("client_id", clientId).maybeSingle();
+    if (data) return deleteTask(userId, data as Task);
+    toast.error("Couldn't undo that. The task is still in your list.");
+    return false;
+  }
+  const res = await runMutation({
+    request: () => supabase.from("inbox_items").delete().eq("client_id", clientId).select("id"),
+    revalidateKeys: [`inbox_items:${userId}`],
+    errorMsg: "Couldn't undo that",
+  });
+  return res.ok;
 }
 
 /** Keep a voice clip for transcription once back online. */

@@ -38,10 +38,12 @@ export async function POST() {
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 500 });
   }
-  await supabase.from("user_settings").update({
+  const { error } = await supabase.from("user_settings").update({
     google_calendar_connected: false,
     updated_at: new Date().toISOString(),
   }).eq("user_id", user.id);
+  // Settings would go on saying "Connected".
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
   await supabase.from("tasks").update({ google_calendar_event_id: null }).eq("user_id", user.id);
 

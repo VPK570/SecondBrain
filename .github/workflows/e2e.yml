@@ -1,0 +1,57 @@
+name: Browser tests
+
+# Opens the built website in a browser and uses it like a person would. The
+# database is a pretend one (tests/e2e/fake), so this needs no secrets and never
+# touches real data. The screenshots of every page are kept for 7 days.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "tests/**"
+      - "public/**"
+      - "package.json"
+      - "package-lock.json"
+      - "next.config.mjs"
+      - "tailwind.config.ts"
+      - "playwright.config.ts"
+      - ".github/workflows/e2e.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Build the website for the pretend database
+        run: npm run build
+        env:
+          # The same values as in tests/e2e/fake/server.ts.
+          NEXT_PUBLIC_SUPABASE_URL: https://fake.supabase.test
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: not-a-real-key
+      - run: npm run test:e2e
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: screens
+          path: |
+            test-results
+            playwright-report
+          retention-days: 7

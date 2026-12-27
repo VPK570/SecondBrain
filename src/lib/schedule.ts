@@ -1,5 +1,4 @@
 // Pure helpers shared by the events API route (server) and the Today page (client).
-import { isAllDayValue } from "@/lib/recurrence";
 
 export interface CalendarEvent {
   id: string;
@@ -93,43 +92,6 @@ export function eventOnDay(e: CalendarEvent, day: string, tzOffsetMinutes?: numb
   const en = Math.max(new Date(e.end).getTime(), s);
   // Zero-length events count if they start inside the day.
   return s === en ? s >= dayStart && s < dayEnd : s < dayEnd && en > dayStart;
-}
-
-export interface ScheduleTask {
-  id: string;
-  title: string;
-  status: string;
-  due_date: string | null;
-}
-
-export type ScheduleItem =
-  | { kind: "event"; key: string; allDay: boolean; sortAt: number; title: string; event: CalendarEvent }
-  | { kind: "task"; key: string; allDay: false; sortAt: number; title: string; task: ScheduleTask };
-
-/**
- * Events on `day` plus open tasks with a timed due date on `day`, ordered:
- * all-day events first, then by start time.
- */
-export function buildSchedule(events: CalendarEvent[], tasks: ScheduleTask[], day: string): ScheduleItem[] {
-  const items: ScheduleItem[] = [];
-  for (const e of events) {
-    if (!eventOnDay(e, day)) continue;
-    items.push({
-      kind: "event",
-      key: `e:${e.calendarId}:${e.id}`,
-      allDay: e.allDay,
-      sortAt: e.allDay ? -1 : new Date(e.start).getTime(),
-      title: e.title,
-      event: e,
-    });
-  }
-  for (const t of tasks) {
-    if (t.status === "done" || !t.due_date || isAllDayValue(t.due_date)) continue;
-    const at = new Date(t.due_date);
-    if (localDay(at) !== day) continue;
-    items.push({ kind: "task", key: `t:${t.id}`, allDay: false, sortAt: at.getTime(), title: t.title, task: t });
-  }
-  return items.sort((a, b) => a.sortAt - b.sortAt || a.title.localeCompare(b.title));
 }
 
 export function formatTime(iso: string) {

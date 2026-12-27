@@ -1,295 +1,174 @@
 "use client";
 
-import { useState, useMemo } from "react";
-import { Plus, X } from "lucide-react";
-import { createTask, updateTask, deleteTask, type TaskPatch } from "@/lib/taskActions";
-import { formatDue } from "@/lib/formatDue";
-import { isOverdue } from "@/lib/isOverdue";
-import { getPriorityColor } from "@/lib/priorityColors";
-import { getProjectName } from "@/lib/getProjectName";
-import { OverdueDot } from "@/components/shared/OverdueDot";
+import { useMemo, useState } from "react";
+import { Button, ButtonLink, Chip, Empty, LoadState, Page, PageTop, Section, Segmented } from "@/components/retro";
 import { TaskDetailSheet } from "@/components/shared/TaskDetailSheet";
-import { useTasks, useProjects, type Task } from "@/lib/queries";
+import { PickBar } from "@/components/tasks/PickBar";
+import { QuickAdd } from "@/components/tasks/QuickAdd";
+import { TaskRow } from "@/components/tasks/TaskRow";
+import { useRowLimit } from "@/components/tasks/useRowLimit";
+import { useTaskRowActions } from "@/components/tasks/useTaskRowActions";
+import { useProjects, useTasks } from "@/lib/queries";
+import { useUser } from "@/lib/session";
+import { firstRows, groupTasks, type GroupBy, type Priority, type Show, type TaskFilter } from "@/lib/taskList";
 
-interface Project {
-  id: string;
-  title: string;
-}
+const ALL_OPEN: TaskFilter = { show: "open", priority: null };
+const SHOW: { value: Show; label: string }[] = [
+  { value: "open", label: "Open" },
+  { value: "doing", label: "Doing" },
+  { value: "done", label: "Finished" },
+  { value: "all", label: "All" },
+];
+const PRIORITIES: { value: Priority; label: string }[] = [
+  { value: "high", label: "High" },
+  { value: "medium", label: "Medium" },
+  { value: "low", label: "Low" },
+];
 
-interface TasksListClientProps {
-  userId: string;
-  initialTasks: Task[];
-  initialProjects: Project[];
-}
+/** Every task, by date or by project. */
+export function TasksListClient() {
+  const { id: userId } = useUser();
+  const taskList = useTasks(userId);
+  const { tasks } = taskList;
+  const { projects } = useProjects(userId);
 
-type StatusFilter = "all" | "todo" | "in_progress" | "done";
-type PriorityFilter = "all" | "high" | "medium" | "low";
+  const [by, setBy] = useState<GroupBy>("date");
+  const [filter, setFilter] = useState<TaskFilter>(ALL_OPEN);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [openId, setOpenId] = useState<string | null>(null);
+  /** The ids that are picked, or null when nobody is picking. */
+  const [picked, setPicked] = useState<Record<string, true> | null>(null);
+  const { limit, endRef, reset } = useRowLimit();
 
-export function TasksListClient({ userId, initialTasks, initialProjects }: TasksListClientProps) {
-  const { tasks } = useTasks(userId, initialTasks);
-  const { projects } = useProjects(userId, initialProjects);
-  const [selectedTask, setSelectedTask] = useState<Task | null>(null);
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
-  const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>("all");
-  const [addOpen, setAddOpen] = useState(false);
-  const [addTitle, setAddTitle] = useState("");
-  const [addProject, setAddProject] = useState("");
-  const [addStatus, setAddStatus] = useState("todo");
-  const [addPriority, setAddPriority] = useState("low");
-  const [addDue, setAddDue] = useState("");
-  const [adding, setAdding] = useState(false);
+  const actions = useTaskRowActions(userId, setOpenId, (id) =>
+    setPicked((now) => {
+      const next = { ...now };
+      if (next[id]) delete next[id];
+      else next[id] = true;
+      return next;
+    })
+  );
 
-  const sorted = useMemo(() => {
-    const filtered = tasks.filter((t) => {
-      if (statusFilter !== "all" && t.status !== statusFilter) return false;
-      if (priorityFilter !== "all" && t.priority !== priorityFilter) return false;
-      return true;
-    });
-    return [...filtered].sort((a, b) => {
-      const aOverdue = isOverdue(a.due_date, a.status);
-      const bOverdue = isOverdue(b.due_date, b.status);
-      if (aOverdue && !bOverdue) return -1;
-      if (!aOverdue && bOverdue) return 1;
-      if (a.due_date && b.due_date) return new Date(a.due_date).getTime() - new Date(b.due_date).getTime();
-      if (a.due_date) return -1;
-      if (b.due_date) return 1;
-      return 0;
-    });
-  }, [tasks, statusFilter, priorityFilter]);
+  const groups = useMemo(() => groupTasks(tasks, by, filter), [tasks, by, filter]);
+  const shown = useMemo(() => groups.reduce<typeof tasks>((all, group) => all.concat(group.tasks), []), [groups]);
+  const filtered = filter.show !== "open" || filter.priority !== null;
 
-  async function submitAddTask() {
-    if (!addTitle.trim()) return;
-    setAdding(true);
-    const created = await createTask(userId, {
-      title: addTitle.trim(),
-      status: addStatus,
-      priority: addPriority,
-      due_date: addDue || null,
-      project_id: addProject || null,
-    });
-    setAdding(false);
-    if (created) {
-      setAddTitle("");
-      setAddProject("");
-      setAddStatus("todo");
-      setAddPriority("low");
-      setAddDue("");
-      setAddOpen(false);
-    }
+  function change(next: { by?: GroupBy; filter?: TaskFilter }) {
+    if (next.by) setBy(next.by);
+    if (next.filter) setFilter(next.filter);
+    reset();
   }
 
   return (
-    <div className="w-full max-w-[1200px] mx-auto px-margin-mobile md:px-margin-desktop py-md">
-      {/* Header */}
-      <div className="flex items-center justify-between mb-lg">
-        <div>
-          <h2 className="font-headline-lg text-headline-lg text-foreground tracking-tight mb-xs">
-            All Tasks
-          </h2>
-          <p className="font-body-md text-body-md text-muted-foreground">
-            {tasks.length} task{tasks.length !== 1 ? "s" : ""} across {projects.length} project{projects.length !== 1 ? "s" : ""}
-          </p>
-        </div>
-        <button
-          onClick={() => setAddOpen(true)}
-          className="flex items-center gap-xs px-sm py-xs rounded bg-primary-container text-on-primary-container font-label-md text-label-md hover:brightness-110 transition-all active:scale-[0.98]"
-        >
-          <Plus className="w-4 h-4" />
-          Add Task
-        </button>
-      </div>
+    <Page className={picked ? "!pb-0" : undefined}>
+      <PageTop title="Tasks" back="/more" />
+      <QuickAdd userId={userId} projects={projects} />
 
-      {/* Filters */}
-      <div className="flex flex-wrap gap-sm mb-md">
-        <div className="flex items-center bg-surface-container-low border border-outline-variant rounded p-xs">
-          {(["all", "todo", "in_progress", "done"] as StatusFilter[]).map((s) => (
-            <button
-              key={s}
-              onClick={() => setStatusFilter(s)}
-              className={`px-sm py-xs rounded text-label-md font-label-md transition-colors ${
-                statusFilter === s
-                  ? "bg-secondary-container text-secondary-foreground"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              {s === "all" ? "All" : s === "in_progress" ? "In Progress" : s.charAt(0).toUpperCase() + s.slice(1)}
-            </button>
-          ))}
-        </div>
-        <div className="flex items-center bg-surface-container-low border border-outline-variant rounded p-xs">
-          {(["all", "high", "medium", "low"] as PriorityFilter[]).map((p) => (
-            <button
-              key={p}
-              onClick={() => setPriorityFilter(p)}
-              className={`px-sm py-xs rounded text-label-md font-label-md transition-colors ${
-                priorityFilter === p
-                  ? "bg-secondary-container text-secondary-foreground"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              {p === "all" ? "All" : p.charAt(0).toUpperCase() + p.slice(1)}
-            </button>
-          ))}
+      <div className="flex flex-wrap items-center gap-3 px-[18px] pt-3.5">
+        <Segmented<GroupBy>
+          label="Sort tasks"
+          value={by}
+          options={[
+            { value: "date", label: "By date" },
+            { value: "project", label: "By project" },
+          ]}
+          onChange={(value) => change({ by: value })}
+        />
+        <div className="flex gap-3 p-[3px]">
+          <Chip pressed={filtered} aria-expanded={filterOpen} onClick={() => setFilterOpen(!filterOpen)}>
+            Filter
+          </Chip>
+          <Chip pressed={picked !== null} onClick={() => setPicked(picked ? null : {})}>
+            Pick
+          </Chip>
         </div>
       </div>
 
-      {/* Task List */}
-      {sorted.length === 0 ? (
-        <div className="surface-1 rounded-lg p-lg text-center">
-          <p className="text-muted-foreground font-body-md text-body-md">
-            {tasks.length === 0 ? "No tasks yet. Create one to get started." : "No tasks match the current filters."}
-          </p>
-        </div>
-      ) : (
-        <div className="surface-1 rounded-lg overflow-hidden">
-          <div className="grid grid-cols-[1fr_auto_auto_auto] gap-md px-md py-sm border-b border-outline-variant bg-surface-container-low font-label-md text-label-md text-muted-foreground uppercase tracking-wider text-[10px]">
-            <span>Task</span>
-            <span>Priority</span>
-            <span>Due</span>
-            <span className="w-8" />
-          </div>
-          {sorted.map((task) => {
-            const due = formatDue(task.due_date);
-            const overdue = isOverdue(task.due_date, task.status);
-            return (
-              <div
-                key={task.id}
-                onClick={() => setSelectedTask(task)}
-                className="grid grid-cols-[1fr_auto_auto_auto] gap-md px-md py-sm border-b border-outline-variant/50 hover:bg-surface-container-high transition-colors cursor-pointer items-center"
+      {filterOpen && (
+        <div className="px-[18px] pt-3">
+          <Segmented<Show>
+            label="Which tasks"
+            value={filter.show}
+            options={SHOW}
+            onChange={(show) => change({ filter: { ...filter, show } })}
+          />
+          <div role="group" aria-label="Priority" className="mt-3 flex flex-wrap gap-3 p-[3px]">
+            {PRIORITIES.map(({ value, label }) => (
+              <Chip
+                key={value}
+                pressed={filter.priority === value}
+                onClick={() => change({ filter: { ...filter, priority: filter.priority === value ? null : value } })}
               >
-                <div className="flex items-center gap-sm min-w-0">
-                  {overdue && <OverdueDot />}
-                  <div className="min-w-0">
-                    <p className="font-body-md text-body-md text-foreground truncate">{task.title}</p>
-                    <p className="font-label-md text-label-md text-muted-foreground truncate">
-                      {getProjectName(task)}
-                    </p>
-                  </div>
-                </div>
-                <span
-                  className={`inline-flex items-center px-xs py-[2px] rounded border font-label-md text-[10px] ${
-                    getPriorityColor(task.priority ?? "low")
-                  }`}
-                >
-                  {task.priority ?? "low"}
-                </span>
-                <span className={`font-mono text-mono text-[11px] whitespace-nowrap ${overdue ? "text-destructive" : "text-muted-foreground"}`}>
-                  {due.text}
-                </span>
-                <div />
-              </div>
-            );
-          })}
+                {label}
+              </Chip>
+            ))}
+            {filtered && (
+              <Chip icon="x" onClick={() => change({ filter: ALL_OPEN })}>
+                Clear
+              </Chip>
+            )}
+          </div>
         </div>
       )}
 
-      {/* Task Detail Sheet */}
-      {selectedTask && (
-        <TaskDetailSheet
-          open={true}
-          onClose={() => setSelectedTask(null)}
-          task={selectedTask}
-          projectName={getProjectName(selectedTask) ?? undefined}
-          onUpdate={async (field, value) => {
-            const updated = await updateTask(userId, selectedTask, { [field]: value } as TaskPatch);
-            if (updated) setSelectedTask(updated);
+      <LoadState of={[taskList]} rows={7}>
+        {groups.length === 0 ? (
+          <Section>
+            {filtered ? (
+              <Empty action={<Button onClick={() => change({ filter: ALL_OPEN })}>Show open tasks</Button>}>
+                No tasks match this filter.
+              </Empty>
+            ) : tasks.length ? (
+              <Empty>Nothing left to do. Tikk is proud of you.</Empty>
+            ) : (
+              <Empty>No tasks yet. Type your first one above.</Empty>
+            )}
+          </Section>
+        ) : (
+          firstRows(groups, limit).map((group) => (
+            <Section
+              key={group.id}
+              title={group.title}
+              tone={group.late ? "late" : undefined}
+              action={
+                group.projectId ? (
+                  <ButtonLink href={`/project?id=${group.projectId}`} icon="folder" aria-label={`Open ${group.title}`} className="mr-[3px]">
+                    Open
+                  </ButtonLink>
+                ) : undefined
+              }
+            >
+              {group.tasks.map((task) => (
+                <TaskRow
+                  key={task.id}
+                  task={task}
+                  by={by}
+                  actions={actions}
+                  selected={picked ? Boolean(picked[task.id]) : undefined}
+                />
+              ))}
+            </Section>
+          ))
+        )}
+        {shown.length > limit && <div key={limit} ref={endRef} aria-hidden="true" className="h-14" />}
+      </LoadState>
+
+      {picked && (
+        <PickBar
+          userId={userId}
+          // Only what is on the list now: a filter may have hidden some.
+          picked={shown.filter((task) => picked[task.id])}
+          total={shown.length}
+          projects={projects}
+          onAll={() => {
+            const all: Record<string, true> = {};
+            shown.forEach((task) => (all[task.id] = true));
+            setPicked(all);
           }}
-          onDelete={async () => {
-            if (await deleteTask(userId, selectedTask)) setSelectedTask(null);
-          }}
+          onEnd={() => setPicked(null)}
         />
       )}
-
-      {/* Add Task Dialog */}
-      {addOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center">
-          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setAddOpen(false)} />
-          <div className="relative w-full max-w-sm bg-surface-container-low border border-outline-variant rounded-xl p-lg shadow-cmdk animate-scale-in">
-            <div className="flex items-center justify-between mb-md">
-              <h3 className="font-headline-md text-headline-md text-foreground">New Task</h3>
-              <button onClick={() => setAddOpen(false)} className="text-muted-foreground hover:text-foreground">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="space-y-md">
-              <div>
-                <label className="font-label-md text-label-md text-muted-foreground block mb-xs">Title</label>
-                <input
-                  autoFocus
-                  value={addTitle}
-                  onChange={(e) => setAddTitle(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === "Enter") submitAddTask(); }}
-                  placeholder="Task title"
-                  className="w-full bg-surface border border-outline-variant rounded px-sm py-sm font-body-md text-body-md text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary transition-colors"
-                />
-              </div>
-              <div>
-                <label className="font-label-md text-label-md text-muted-foreground block mb-xs">Project</label>
-                <select
-                  value={addProject}
-                  onChange={(e) => setAddProject(e.target.value)}
-                  className="w-full bg-surface border border-outline-variant rounded px-sm py-sm font-body-md text-body-md text-foreground focus:outline-none focus:border-primary transition-colors"
-                >
-                  <option value="">No project</option>
-                  {projects.map((p) => (
-                    <option key={p.id} value={p.id}>{p.title}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="grid grid-cols-2 gap-sm">
-                <div>
-                  <label className="font-label-md text-label-md text-muted-foreground block mb-xs">Status</label>
-                  <select
-                    value={addStatus}
-                    onChange={(e) => setAddStatus(e.target.value)}
-                    className="w-full bg-surface border border-outline-variant rounded px-sm py-sm font-body-md text-body-md text-foreground focus:outline-none focus:border-primary transition-colors"
-                  >
-                    <option value="todo">To Do</option>
-                    <option value="in_progress">In Progress</option>
-                    <option value="done">Done</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="font-label-md text-label-md text-muted-foreground block mb-xs">Priority</label>
-                  <select
-                    value={addPriority}
-                    onChange={(e) => setAddPriority(e.target.value)}
-                    className="w-full bg-surface border border-outline-variant rounded px-sm py-sm font-body-md text-body-md text-foreground focus:outline-none focus:border-primary transition-colors"
-                  >
-                    <option value="low">Low</option>
-                    <option value="medium">Medium</option>
-                    <option value="high">High</option>
-                  </select>
-                </div>
-              </div>
-              <div>
-                <label className="font-label-md text-label-md text-muted-foreground block mb-xs">Due Date</label>
-                <input
-                  type="date"
-                  value={addDue}
-                  onChange={(e) => setAddDue(e.target.value)}
-                  className="w-full bg-surface border border-outline-variant rounded px-sm py-sm font-body-md text-body-md text-foreground focus:outline-none focus:border-primary transition-colors"
-                />
-              </div>
-            </div>
-            <div className="flex justify-end gap-sm mt-lg">
-              <button
-                onClick={() => setAddOpen(false)}
-                className="px-sm py-xs rounded border border-outline-variant text-muted-foreground hover:text-foreground font-label-md text-label-md transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={submitAddTask}
-                disabled={!addTitle.trim() || adding}
-                className="px-sm py-xs rounded bg-primary-container text-on-primary-container font-label-md text-label-md hover:brightness-110 transition-all active:scale-[0.98] disabled:opacity-50"
-              >
-                {adding ? "Adding..." : "Add Task"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
+      <TaskDetailSheet task={tasks.find((task) => task.id === openId) ?? null} onClose={() => setOpenId(null)} />
+    </Page>
   );
 }

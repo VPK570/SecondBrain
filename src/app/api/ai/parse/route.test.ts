@@ -37,6 +37,8 @@ function req(body: unknown) {
 }
 
 beforeEach(() => {
+  vi.stubEnv("GEMINI_API_KEY", "test-key");
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
   state.user = { id: "u1" };
   state.quota = 1;
   state.quotaError = null;
@@ -76,10 +78,16 @@ describe("POST /api/ai/parse", () => {
     );
   });
 
-  it("maps model failures to 502", async () => {
-    parseWithGemini.mockRejectedValue(new Error("boom"));
+  it("says when there is no AI, without using quota", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "");
+    expect((await POST(req({ text: "x" }))).status).toBe(503);
+    expect(parseWithGemini).not.toHaveBeenCalled();
+  });
+
+  it("maps model failures to 502 and keeps the details to itself", async () => {
+    parseWithGemini.mockRejectedValue(new Error("key AIza123 is over its limit"));
     const res = await POST(req({ text: "x" }));
     expect(res.status).toBe(502);
-    expect(await res.json()).toEqual({ error: "boom" });
+    expect((await res.json()).error).not.toContain("AIza123");
   });
 });

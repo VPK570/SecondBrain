@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { describeDbError } from "@/lib/dbError";
 import { createClient } from "@/lib/supabase/server";
 import { parseWithGemini } from "@/lib/ai/gemini";
 import { localNowString, validateRequest } from "@/lib/ai/schema";
@@ -22,12 +23,16 @@ export async function POST(request: NextRequest) {
   const input = validateRequest(body);
   if ("error" in input) return NextResponse.json({ error: input.error }, { status: input.status });
 
+  if (!process.env.GEMINI_API_KEY) {
+    return NextResponse.json({ error: "The AI isn't set up here yet." }, { status: 503 });
+  }
+
   const { data: used, error: quotaError } = await supabase.rpc("consume_ai_quota", { p_limit: DAILY_LIMIT });
   if (quotaError) {
-    return NextResponse.json({ error: `Usage check failed: ${quotaError.message}` }, { status: 500 });
+    return NextResponse.json({ error: `Usage check failed: ${describeDbError(quotaError)}` }, { status: 500 });
   }
   if (used === -1) {
-    return NextResponse.json({ error: `Daily AI limit of ${DAILY_LIMIT} reached. Try again tomorrow.` }, { status: 429 });
+    return NextResponse.json({ error: "That's all the AI help for today. It starts again tomorrow." }, { status: 429 });
   }
 
   const { data: projects } = await supabase
@@ -48,7 +53,8 @@ export async function POST(request: NextRequest) {
     });
     return NextResponse.json({ ...result, usage: { used, limit: DAILY_LIMIT } });
   } catch (e) {
-    const message = e instanceof Error ? e.message : "AI request failed";
-    return NextResponse.json({ error: message }, { status: 502 });
+    // What Google says about a failure is for the log, not for the person.
+    console.error("ai parse failed:", e instanceof Error ? e.message : e);
+    return NextResponse.json({ error: "The AI couldn't do that just now. Try again in a moment." }, { status: 502 });
   }
 }

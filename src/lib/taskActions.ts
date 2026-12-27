@@ -1,5 +1,7 @@
 "use client";
 
+import { apiFetch } from "@/lib/api";
+import { dueDay, dueDayKey } from "@/lib/dates";
 import { createClient } from "@/lib/supabase/client";
 import { runMutation } from "@/lib/mutate";
 import type { Task } from "@/lib/queries";
@@ -44,57 +46,147 @@ export function normalizePatch(task: Pick<Task, "status">, patch: TaskPatch): Ta
   return { ...patch, completed_at: patch.status === "done" ? new Date().toISOString() : null };
 }
 
-function needsCalendarSync(task: Task, patch: TaskPatch) {
-  const touched = "due_date" in patch || "status" in patch || "title" in patch;
+/** Whether a change to a task also changes its Google Calendar event. */
+export function needsCalendarSync(task: Task, patch: TaskPatch) {
+  const touched = ["due_date", "status", "title", "estimated_minutes"].some((field) => field in patch);
   return touched && (Boolean(task.due_date) || Boolean(patch.due_date) || Boolean(task.google_calendar_event_id));
 }
 
+/**
+ * Calendar updates for one task run one after the other, so finishing and
+ * quickly undoing can't overtake each other. Each one passes on the id of the
+ * Google event it left behind (null: none), because the task in hand was
+ * usually loaded before that event existed.
+ */
+const calendarWork: Record<string, Promise<string | null | undefined>> = {};
+
 /** Fire-and-forget: keep Google Calendar in step. 400 = not connected, ignored. */
 export function syncCalendar(task: Task) {
-  fetch("/api/google-calendar/sync", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      taskId: task.id,
-      title: task.title,
-      dueDate: task.due_date,
-      status: task.status,
-      eventId: task.google_calendar_event_id,
-    }),
-  })
-    .then((res) => {
+  const previous = calendarWork[task.id] ?? Promise.resolve(undefined);
+  calendarWork[task.id] = previous.then(async (known) => {
+    try {
+      const res = await apiFetch("/api/google-calendar/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          taskId: task.id,
+          title: task.title,
+          dueDate: task.due_date,
+          status: task.status,
+          minutes: task.estimated_minutes ?? null,
+          eventId: known === undefined ? task.google_calendar_event_id : known,
+        }),
+      });
       if (res.status === 409) toast.error("Google Calendar access was removed. Reconnect it in Settings.");
-    })
-    .catch(() => {});
+      if (!res.ok) return known;
+      return ((await res.json()) as { eventId?: string | null }).eventId ?? null;
+    } catch {
+      return known;
+    }
+  });
+}
+
+/** Takes a deleted task's event out of Google Calendar. */
+export function removeCalendarEvent(task: Task) {
+  if (task.google_calendar_event_id || task.id in calendarWork) syncCalendar({ ...task, status: "done" });
 }
 
 function patchList(list: Task[] | undefined, id: string, patch: TaskPatch) {
   return (list ?? []).map((t) => (t.id === id ? { ...t, ...patch } : t));
 }
 
-export async function updateTask(userId: string, task: Task, rawPatch: TaskPatch, listKey?: string) {
+/** Writes a change to one task, on screen first. Returns the changed task, or null if it wasn't saved. */
+async function saveTask(userId: string, task: Task, rawPatch: TaskPatch): Promise<Task | null> {
   const patch = normalizePatch(task, rawPatch);
-  const key = listKey ?? `tasks:${userId}`;
   const res = await runMutation<Task[]>({
-    key,
+    key: taskKeys(userId, task.project_id),
     optimistic: (list) => patchList(list, task.id, patch),
     request: () => supabase.from("tasks").update(patch).eq("id", task.id).select("id"),
-    revalidateKeys: taskKeys(userId, task.project_id).filter((k) => k !== key),
+    // Moved to another project: that list needs the task too.
+    revalidateKeys: patch.project_id ? taskKeys(userId, patch.project_id).slice(1) : [],
     errorMsg: "Couldn't update task",
   });
-  if (res.ok && needsCalendarSync(task, patch)) syncCalendar({ ...task, ...patch } as Task);
-  if (res.ok && patch.status === "done" && task.status !== "done" && task.recurrence_rule) {
-    await spawnNextOccurrence(userId, { ...task, ...patch } as Task);
+  if (!res.ok) return null;
+  const saved = { ...task, ...patch } as Task;
+  if (needsCalendarSync(task, patch)) syncCalendar(saved);
+  return saved;
+}
+
+export async function updateTask(userId: string, task: Task, patch: TaskPatch) {
+  const saved = await saveTask(userId, task, patch);
+  if (saved && saved.status === "done" && task.status !== "done") {
+    const next = await spawnNextOccurrence(userId, saved);
+    if (next?.due_date) toast.info(`Next one: ${dayText(dueDay(next.due_date))}`);
   }
-  return res.ok ? ({ ...task, ...patch } as Task) : null;
+  return saved;
+}
+
+/** Marks a task done, with an Undo toast. Undo also removes the next repeat it created. */
+export async function finishTask(userId: string, task: Task): Promise<Task | null> {
+  if (task.status === "done") return task;
+  const done = await saveTask(userId, task, { status: "done" });
+  if (!done) return null;
+
+  // The toast doesn't wait for the next repeat to be made, but Undo does.
+  const next = spawnNextOccurrence(userId, done);
+  const nextDue = task.recurrence_rule ? nextDueDate(task.recurrence_rule, task.due_date) : null;
+  toast.undo(nextDue ? `Done. Next one: ${dayText(dueDay(nextDue))}` : "Done", async () => {
+    const reopened = await saveTask(userId, done, { status: task.status, completed_at: task.completed_at ?? null });
+    const created = await next;
+    if (reopened && created) await deleteTask(userId, created);
+  });
+  await next;
+  return done;
+}
+
+/** Hides a task until `untilISO`, with an Undo toast. */
+export async function snoozeTask(userId: string, task: Task, untilISO: string): Promise<Task | null> {
+  const snoozed = await saveTask(userId, task, { snoozed_until: untilISO });
+  if (!snoozed) return null;
+  toast.undo(`Snoozed until ${momentText(new Date(untilISO))}`, () => {
+    void saveTask(userId, snoozed, { snoozed_until: task.snoozed_until ?? null });
+  });
+  return snoozed;
+}
+
+/** Changes when a task is due or planned, with an Undo toast showing `message`. */
+export async function moveTask(
+  userId: string,
+  task: Task,
+  patch: Pick<TaskPatch, "due_date" | "scheduled_for">,
+  message: string
+): Promise<Task | null> {
+  const moved = await saveTask(userId, task, patch);
+  if (!moved) return null;
+  const before: TaskPatch = {};
+  if ("due_date" in patch) before.due_date = task.due_date;
+  if ("scheduled_for" in patch) before.scheduled_for = task.scheduled_for ?? null;
+  toast.undo(message, () => {
+    void saveTask(userId, moved, before);
+  });
+  return moved;
+}
+
+/** "tomorrow" or "Mon, Jan 5". */
+function dayText(day: Date, now = new Date()) {
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  if (day.toDateString() === tomorrow.toDateString()) return "tomorrow";
+  return day.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+}
+
+/** "5:30 PM" today, otherwise the day and the time. */
+function momentText(at: Date, now = new Date()) {
+  const time = at.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  return at.toDateString() === now.toDateString() ? time : `${dayText(at, now)}, ${time}`;
 }
 
 /**
  * Completing a recurring task creates the next instance. Instances share a
  * root (recurrence_parent_id); an existing open instance for the same date is
  * reused so un-completing and re-completing doesn't create duplicates.
+ * Returns the new task, or null when none was made.
  */
-export async function spawnNextOccurrence(userId: string, task: Task) {
+export async function spawnNextOccurrence(userId: string, task: Task): Promise<Task | null> {
   if (!task.recurrence_rule) return null;
   const due = nextDueDate(task.recurrence_rule, task.due_date);
   if (!due) return null;
@@ -106,35 +198,29 @@ export async function spawnNextOccurrence(userId: string, task: Task) {
     .eq("recurrence_parent_id", rootId)
     .neq("status", "done")
     .neq("id", task.id);
-  if ((existing ?? []).some((t) => (t.due_date ?? "").slice(0, 10) === due.slice(0, 10))) return null;
+  if ((existing ?? []).some((t) => t.due_date && dueDayKey(t.due_date) === dueDayKey(due))) return null;
 
-  const created = await createTask(userId, {
+  return createTask(userId, {
     title: task.title,
     priority: task.priority ?? undefined,
     project_id: task.project_id,
     content: task.content,
-    checklist: task.checklist?.map((item) => ({ ...item, done: false })) ?? null,
+    checklist: task.checklist?.map((item) => ({ ...item, done: false })) ?? [],
     estimated_minutes: task.estimated_minutes,
     recurrence_rule: task.recurrence_rule,
     recurrence_parent_id: rootId,
     due_date: due,
   });
-  if (created) toast.info(`Next one scheduled for ${due.slice(0, 10)}`);
-  return created;
 }
 
-export async function deleteTask(userId: string, task: Task, listKey?: string) {
-  const key = listKey ?? `tasks:${userId}`;
+export async function deleteTask(userId: string, task: Task) {
   const res = await runMutation<Task[]>({
-    key,
+    key: taskKeys(userId, task.project_id),
     optimistic: (list) => (list ?? []).filter((t) => t.id !== task.id),
     request: () => supabase.from("tasks").delete().eq("id", task.id).select("id"),
-    revalidateKeys: taskKeys(userId, task.project_id).filter((k) => k !== key),
     errorMsg: "Couldn't delete task",
   });
-  if (res.ok && task.google_calendar_event_id) {
-    syncCalendar({ ...task, status: "done" });
-  }
+  if (res.ok) removeCalendarEvent(task);
   return res.ok;
 }
 

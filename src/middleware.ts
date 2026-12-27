@@ -1,58 +1,56 @@
-import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-export async function middleware(request: NextRequest) {
-  // Skip auth entirely in development
-  if (process.env.NODE_ENV === "development") {
-    return NextResponse.next({ request });
+/** The Android app's own screens are served from here, inside the phone. */
+const APP_ORIGIN = "https://localhost";
+
+/** Supabase's session cookie, which may be split into numbered parts. */
+const SESSION_COOKIE = /^sb-.+-auth-token(\.\d+)?$/;
+
+/**
+ * API routes answer for themselves: each one checks the user and returns 401.
+ * Here we only let the Android app's origin read the answers. It signs in with
+ * a bearer token, so cookies are never allowed across origins.
+ */
+function api(request: NextRequest) {
+  const fromApp = request.headers.get("origin") === APP_ORIGIN;
+  const preflight = request.method === "OPTIONS" && request.headers.has("access-control-request-method");
+  const response = fromApp && preflight ? new NextResponse(null, { status: 204 }) : NextResponse.next();
+
+  response.headers.append("Vary", "Origin");
+  if (!fromApp) return response;
+  response.headers.set("Access-Control-Allow-Origin", APP_ORIGIN);
+  if (preflight) {
+    response.headers.set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
+    response.headers.set("Access-Control-Allow-Headers", "Authorization, Content-Type");
+    response.headers.set("Access-Control-Max-Age", "7200");
+  } else {
+    response.headers.set("Access-Control-Expose-Headers", "Content-Disposition");
   }
+  return response;
+}
 
-  let supabaseResponse = NextResponse.next({ request });
+function redirect(request: NextRequest, path: string) {
+  return NextResponse.redirect(new URL(path, request.url));
+}
 
-  const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    {
-      cookies: {
-        getAll() {
-          return request.cookies.getAll();
-        },
-        setAll(cookiesToSet) {
-          cookiesToSet.forEach(({ name, value }) =>
-            request.cookies.set(name, value)
-          );
-          supabaseResponse = NextResponse.next({ request });
-          cookiesToSet.forEach(({ name, value, options }) =>
-            supabaseResponse.cookies.set(name, value, options)
-          );
-        },
-      },
-    }
-  );
+export function middleware(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+  if (pathname.startsWith("/api/")) return api(request);
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Project pages used to be /projects/<id>.
+  const project = pathname.match(/^\/projects\/([^/]+)$/);
+  if (project) return redirect(request, `/project?id=${project[1]}`);
+  // Analytics became the Done page.
+  if (pathname === "/analytics") return redirect(request, "/done");
 
-  // Public routes — no auth required
-  if (
-    request.nextUrl.pathname === "/login" ||
-    request.nextUrl.pathname.startsWith("/auth")
-  ) {
-    if (user) {
-      return NextResponse.redirect(new URL("/", request.url));
-    }
-    return supabaseResponse;
-  }
-
-  // Protected routes — redirect to login if no user
-  if (!user) {
-    const url = request.nextUrl.clone();
-    url.pathname = "/login";
-    return NextResponse.redirect(url);
-  }
-
-  return supabaseResponse;
+  // Pages hold no data, so this is only a shortcut that saves signed-out
+  // visitors a blank screen. SessionGate and Row Level Security do the real
+  // check. Never redirect away from /login here: with an expired cookie the
+  // two would send the visitor back and forth.
+  const open = pathname === "/login" || pathname.startsWith("/auth");
+  if (open || process.env.NODE_ENV === "development") return NextResponse.next();
+  const hasSession = request.cookies.getAll().some((cookie) => SESSION_COOKIE.test(cookie.name));
+  return hasSession ? NextResponse.next() : redirect(request, "/login");
 }
 
 export const config = {

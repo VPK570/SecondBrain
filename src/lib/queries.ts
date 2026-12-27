@@ -1,9 +1,10 @@
 "use client";
 
-import useSWR, { mutate as globalMutate } from "swr";
-import { useEffect } from "react";
-import type { RealtimeChannel } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
+import { daysAgo } from "@/lib/dates";
+import { useTableRealtime } from "@/lib/realtime";
+import { loadPages, uniqueById, useRows, type LoadResult } from "@/lib/rows";
+import { useTable } from "@/lib/useTable";
 
 const supabase = createClient();
 
@@ -113,194 +114,178 @@ const TASK_SELECT =
 const INBOX_SELECT =
   "id, body, source, state, suggested_type, extracted_data, converted_task_id, created_at, processed_at";
 
-// ponytail: one realtime channel per user, refcounted; any table change
-// revalidates the matching SWR key so the cache mirrors the DB.
-const channels = new Map<string, { ch: RealtimeChannel; refs: number }>();
+/** Finished tasks and habit check-ins older than this stay in the database but aren't loaded. */
+export const HISTORY_DAYS = 400;
+/** Sorted-out inbox items to show next to everything still waiting. */
+const RECENT_INBOX = 100;
 
-function ensureRealtime(userId: string) {
-  const key = `rt:${userId}`;
-  const existing = channels.get(key);
-  if (existing) {
-    existing.refs++;
-    return () => {
-      existing.refs--;
-      if (existing.refs <= 0) {
-        supabase.removeChannel(existing.ch);
-        channels.delete(key);
-      }
-    };
-  }
-  const ch = supabase
-    .channel(key)
-    .on(
-      "postgres_changes",
-      { event: "*", schema: "public", table: "tasks", filter: `user_id=eq.${userId}` },
-      () => globalMutate(`tasks:${userId}`)
-    )
-    .on(
-      "postgres_changes",
-      { event: "*", schema: "public", table: "projects", filter: `user_id=eq.${userId}` },
-      () => globalMutate(`projects:${userId}`)
-    )
-    .on(
-      "postgres_changes",
-      { event: "*", schema: "public", table: "inbox_items", filter: `user_id=eq.${userId}` },
-      () => globalMutate(`inbox_items:${userId}`)
-    )
-    .on(
-      "postgres_changes",
-      { event: "*", schema: "public", table: "subjects", filter: `user_id=eq.${userId}` },
-      () => {
-        globalMutate(`subjects:${userId}`);
-        globalMutate(`studyAll:${userId}`);
-      }
-    )
-    .on(
-      "postgres_changes",
-      { event: "*", schema: "public", table: "topics", filter: `user_id=eq.${userId}` },
-      () => {
-        globalMutate(`topics:${userId}`);
-        globalMutate(`studyAll:${userId}`);
-      }
-    )
-    .on(
-      "postgres_changes",
-      { event: "*", schema: "public", table: "study_sessions", filter: `user_id=eq.${userId}` },
-      () => {
-        globalMutate(`studySessions:${userId}`);
-        globalMutate(`studyAll:${userId}`);
-      }
-    )
-    .on(
-      "postgres_changes",
-      { event: "*", schema: "public", table: "assessments", filter: `user_id=eq.${userId}` },
-      () => {
-        globalMutate(`assessments:${userId}`);
-        globalMutate(`studyAll:${userId}`);
-      }
-    )
-    .on(
-      "postgres_changes",
-      { event: "*", schema: "public", table: "assignments", filter: `user_id=eq.${userId}` },
-      () => {
-        globalMutate(`assignments:${userId}`);
-        globalMutate(`studyAll:${userId}`);
-      }
-    )
-    .subscribe();
-  channels.set(key, { ch, refs: 1 });
-  return () => {
-    const e = channels.get(key);
-    if (!e) return;
-    e.refs--;
-    if (e.refs <= 0) {
-      supabase.removeChannel(e.ch);
-      channels.delete(key);
-    }
+type Dated = { id: string; created_at?: string };
+
+/** Joins two lists that were loaded apart, newest first. */
+function joinNewestFirst<T extends Dated>(a: LoadResult<T>, b: LoadResult<T>): LoadResult<T> {
+  const error = a.error ?? b.error;
+  if (error || !a.data || !b.data) return { data: null, error };
+  const rows = uniqueById(a.data.concat(b.data));
+  rows.sort((x, y) => {
+    const xAt = x.created_at ?? "";
+    const yAt = y.created_at ?? "";
+    return xAt === yAt ? 0 : xAt < yAt ? 1 : -1;
+  });
+  return { data: rows, error: null };
+}
+
+/** Every open task, however many there are, plus those finished in the last HISTORY_DAYS. */
+export async function loadTasks(userId: string, projectId?: string): Promise<LoadResult<Task>> {
+  const query = () => {
+    const all = supabase.from("tasks").select(TASK_SELECT).eq("user_id", userId);
+    return projectId ? all.eq("project_id", projectId) : all;
   };
+  const since = daysAgo(HISTORY_DAYS);
+  const [open, done] = await Promise.all([
+    loadPages<Task>((from, to) =>
+      query()
+        .or("status.is.null,status.neq.done")
+        .order("created_at", { ascending: false })
+        .order("id")
+        .range(from, to)
+    ),
+    loadPages<Task>((from, to) =>
+      query()
+        .eq("status", "done")
+        // Tasks finished before completed_at existed don't have one.
+        .or(`completed_at.gte.${since},and(completed_at.is.null,created_at.gte.${since})`)
+        .order("created_at", { ascending: false })
+        .order("id")
+        .range(from, to)
+    ),
+  ]);
+  return joinNewestFirst(open, done);
 }
 
-function useRealtime(userId?: string) {
-  useEffect(() => (userId ? ensureRealtime(userId) : () => {}), [userId]);
+/** Everything still in the inbox, plus the latest items already sorted out. */
+export async function loadInbox(userId: string): Promise<LoadResult<InboxItem>> {
+  const query = () => supabase.from("inbox_items").select(INBOX_SELECT).eq("user_id", userId);
+  const [waiting, sorted] = await Promise.all([
+    loadPages<InboxItem>((from, to) =>
+      query()
+        .in("state", ["inbox", "processing"])
+        .order("created_at", { ascending: false })
+        .order("id")
+        .range(from, to)
+    ),
+    query()
+      .in("state", ["converted", "dismissed"])
+      .order("created_at", { ascending: false })
+      .limit(RECENT_INBOX) as PromiseLike<LoadResult<InboxItem>>,
+  ]);
+  return joinNewestFirst(waiting, sorted);
 }
 
-export function useTasks(userId?: string, fallback?: Task[]) {
-  const { data, mutate, isLoading } = useSWR<Task[]>(
-    userId ? `tasks:${userId}` : null,
-    async () =>
-      ((await supabase.from("tasks").select(TASK_SELECT).eq("user_id", userId!).order("created_at", { ascending: false })).data ?? []) as Task[],
-    { fallbackData: fallback, revalidateOnFocus: true, dedupingInterval: 5000 }
+export function useTasks(userId?: string) {
+  const state = useTable<Task>("tasks", "tasks", userId, (id) => loadTasks(id));
+  return { tasks: state.rows, ...state };
+}
+
+export function useProjectTasks(userId: string | undefined, projectId: string | null | undefined) {
+  const key = userId && projectId ? `projectTasks:${userId}:${projectId}` : null;
+  const state = useRows<Task>(key, () => loadTasks(userId!, projectId!));
+  useTableRealtime(userId, "tasks", key ? [key] : []);
+  return { tasks: state.rows, ...state };
+}
+
+export function useProjects(userId?: string) {
+  const state = useTable<Project>("projects", "projects", userId, (id) =>
+    loadPages<Project>((from, to) =>
+      supabase
+        .from("projects")
+        .select("id, title, status, notes, created_at")
+        .eq("user_id", id)
+        .order("title")
+        .order("id")
+        .range(from, to)
+    )
   );
-  useRealtime(userId);
-  return { tasks: data ?? [], mutate, isLoading };
+  return { projects: state.rows, ...state };
 }
 
-export function useProjects(userId?: string, fallback?: Project[]) {
-  const { data, mutate } = useSWR<Project[]>(
-    userId ? `projects:${userId}` : null,
-    async () =>
-      ((await supabase.from("projects").select("id, title, status, notes, created_at").eq("user_id", userId!).order("title")).data ?? []) as Project[],
-    { fallbackData: fallback, revalidateOnFocus: true, dedupingInterval: 5000 }
-  );
-  useRealtime(userId);
-  return { projects: data ?? [], mutate };
-}
-
-export function useInboxItems(userId?: string, fallback?: InboxItem[]) {
-  const { data, mutate, isLoading } = useSWR<InboxItem[]>(
-    userId ? `inbox_items:${userId}` : null,
-    async () =>
-      ((await supabase.from("inbox_items").select(INBOX_SELECT).eq("user_id", userId!).order("created_at", { ascending: false }).limit(100)).data ?? []) as InboxItem[],
-    { fallbackData: fallback, revalidateOnFocus: true, dedupingInterval: 5000 }
-  );
-  useRealtime(userId);
-  return { items: data ?? [], mutate, isLoading };
-}
-
-export function useProjectTasks(userId: string | undefined, projectId: string, fallback?: Task[]) {
-  const { data, mutate } = useSWR<Task[]>(
-    userId ? `projectTasks:${userId}:${projectId}` : null,
-    async () =>
-      ((await supabase.from("tasks").select(TASK_SELECT).eq("user_id", userId!).eq("project_id", projectId).order("created_at", { ascending: false })).data ?? []) as Task[],
-    { fallbackData: fallback, revalidateOnFocus: true, dedupingInterval: 5000 }
-  );
-  useRealtime(userId);
-  return { tasks: data ?? [], mutate };
+export function useInboxItems(userId?: string) {
+  const state = useTable<InboxItem>("inbox_items", "inbox_items", userId, (id) => loadInbox(id));
+  return { items: state.rows, ...state };
 }
 
 // ── Study Tracker Hooks ──────────────────────────────────────────────
 
-export function useSubjects(userId?: string, fallback?: Subject[]) {
-  const { data, mutate } = useSWR<Subject[]>(
-    userId ? `subjects:${userId}` : null,
-    async () =>
-      ((await supabase.from("subjects").select("id, name, exam_date, color, created_at").eq("user_id", userId!).order("name")).data ?? []) as Subject[],
-    { fallbackData: fallback, revalidateOnFocus: true, dedupingInterval: 5000 }
+export function useSubjects(userId?: string) {
+  const state = useTable<Subject>("subjects", "subjects", userId, (id) =>
+    loadPages<Subject>((from, to) =>
+      supabase
+        .from("subjects")
+        .select("id, name, exam_date, color, created_at")
+        .eq("user_id", id)
+        .order("name")
+        .order("id")
+        .range(from, to)
+    )
   );
-  useRealtime(userId);
-  return { subjects: data ?? [], mutate };
+  return { subjects: state.rows, ...state };
 }
 
-export function useTopics(userId?: string, fallback?: Topic[]) {
-  const { data, mutate } = useSWR<Topic[]>(
-    userId ? `topics:${userId}` : null,
-    async () =>
-      ((await supabase.from("topics").select("id, subject_id, name, parent_id, confidence, last_studied_at, created_at").eq("user_id", userId!).order("created_at", { ascending: false })).data ?? []) as Topic[],
-    { fallbackData: fallback, revalidateOnFocus: true, dedupingInterval: 5000 }
+export function useTopics(userId?: string) {
+  const state = useTable<Topic>("topics", "topics", userId, (id) =>
+    loadPages<Topic>((from, to) =>
+      supabase
+        .from("topics")
+        .select("id, subject_id, name, parent_id, confidence, last_studied_at, created_at")
+        .eq("user_id", id)
+        .order("created_at", { ascending: false })
+        .order("id")
+        .range(from, to)
+    )
   );
-  useRealtime(userId);
-  return { topics: data ?? [], mutate };
+  return { topics: state.rows, ...state };
 }
 
-export function useStudySessions(userId?: string, fallback?: StudySession[]) {
-  const { data, mutate } = useSWR<StudySession[]>(
-    userId ? `studySessions:${userId}` : null,
-    async () =>
-      ((await supabase.from("study_sessions").select("id, subject_id, duration_minutes, notes, date, created_at").eq("user_id", userId!).order("date", { ascending: false })).data ?? []) as StudySession[],
-    { fallbackData: fallback, revalidateOnFocus: true, dedupingInterval: 5000 }
+export function useStudySessions(userId?: string) {
+  const state = useTable<StudySession>("studySessions", "study_sessions", userId, (id) =>
+    loadPages<StudySession>((from, to) =>
+      supabase
+        .from("study_sessions")
+        .select("id, subject_id, duration_minutes, notes, date, created_at")
+        .eq("user_id", id)
+        .order("date", { ascending: false })
+        .order("id")
+        .range(from, to)
+    )
   );
-  useRealtime(userId);
-  return { sessions: data ?? [], mutate };
+  return { sessions: state.rows, ...state };
 }
 
-export function useAssessments(userId?: string, fallback?: Assessment[]) {
-  const { data, mutate } = useSWR<Assessment[]>(
-    userId ? `assessments:${userId}` : null,
-    async () =>
-      ((await supabase.from("assessments").select("id, subject_id, title, type, date, max_marks, obtained_marks, notes, created_at").eq("user_id", userId!).order("date", { ascending: false })).data ?? []) as Assessment[],
-    { fallbackData: fallback, revalidateOnFocus: true, dedupingInterval: 5000 }
+export function useAssessments(userId?: string) {
+  const state = useTable<Assessment>("assessments", "assessments", userId, (id) =>
+    loadPages<Assessment>((from, to) =>
+      supabase
+        .from("assessments")
+        .select("id, subject_id, title, type, date, max_marks, obtained_marks, notes, created_at")
+        .eq("user_id", id)
+        .order("date", { ascending: false })
+        .order("id")
+        .range(from, to)
+    )
   );
-  useRealtime(userId);
-  return { assessments: data ?? [], mutate };
+  return { assessments: state.rows, ...state };
 }
 
-export function useAssignments(userId?: string, fallback?: Assignment[]) {
-  const { data, mutate } = useSWR<Assignment[]>(
-    userId ? `assignments:${userId}` : null,
-    async () =>
-      ((await supabase.from("assignments").select("id, subject_id, title, due_date, status, priority, created_at").eq("user_id", userId!).order("due_date", { ascending: false })).data ?? []) as Assignment[],
-    { fallbackData: fallback, revalidateOnFocus: true, dedupingInterval: 5000 }
+export function useAssignments(userId?: string) {
+  const state = useTable<Assignment>("assignments", "assignments", userId, (id) =>
+    loadPages<Assignment>((from, to) =>
+      supabase
+        .from("assignments")
+        .select("id, subject_id, title, due_date, status, priority, created_at")
+        .eq("user_id", id)
+        .order("due_date", { ascending: false })
+        .order("id")
+        .range(from, to)
+    )
   );
-  useRealtime(userId);
-  return { assignments: data ?? [], mutate };
+  return { assignments: state.rows, ...state };
 }

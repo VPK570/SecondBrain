@@ -1,3 +1,4 @@
+import { Storage } from "happy-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const cache = new Map<string, unknown>();
@@ -16,13 +17,18 @@ vi.mock("swr", () => ({
 }));
 
 import { runMutation, SILENT_BLOCK_MESSAGE, isEmptyResult } from "./mutate";
+import { clearSavedRows, writeSavedRows } from "./savedRows";
 import { getToasts, __resetToasts } from "./toast";
+
+// Newer Node versions have an empty localStorage of their own that hides happy-dom's.
+vi.stubGlobal("localStorage", new Storage());
 
 type Item = { id: string; title: string };
 
 beforeEach(() => {
   cache.clear();
   revalidated.length = 0;
+  clearSavedRows();
   __resetToasts();
 });
 
@@ -88,6 +94,57 @@ describe("runMutation", () => {
     });
     expect(res).toEqual({ ok: false, error: "network down" });
     expect(getToasts()).toHaveLength(0);
+  });
+
+  it("starts from the saved rows when nothing has loaded yet, and undoes to them", async () => {
+    writeSavedRows("tasks:u", [{ id: "1", title: "a" }, { id: "2", title: "b" }]);
+    let during: unknown;
+    const res = await runMutation<Item[]>({
+      key: "tasks:u",
+      optimistic: (c) => (c ?? []).filter((i) => i.id !== "1"),
+      request: async () => {
+        during = cache.get("tasks:u");
+        return { data: null, error: { message: "boom" } };
+      },
+    });
+    expect(during).toEqual([{ id: "2", title: "b" }]);
+    expect(res.ok).toBe(false);
+    // Back to "nothing loaded", which shows the saved rows again.
+    expect(cache.get("tasks:u")).toBeUndefined();
+  });
+
+  it("leaves a list alone that has neither loaded nor saved rows", async () => {
+    const optimistic = vi.fn(() => []);
+    await runMutation<Item[]>({ key: "tasks:u", optimistic, request: async () => ({ data: [], error: null }), expectData: false });
+    expect(optimistic).not.toHaveBeenCalled();
+    expect(cache.has("tasks:u")).toBe(false);
+    expect(revalidated).toEqual(["tasks:u"]);
+  });
+
+  it("changes several lists at once and puts each one back", async () => {
+    const a = [{ id: "1", title: "a" }];
+    const b = [{ id: "1", title: "a" }, { id: "2", title: "b" }];
+    cache.set("tasks:u", b);
+    cache.set("projectTasks:u:p", a);
+    let during: unknown[] = [];
+    await runMutation<Item[]>({
+      key: ["tasks:u", "projectTasks:u:p"],
+      optimistic: (c) => (c ?? []).filter((i) => i.id !== "1"),
+      request: async () => {
+        during = [cache.get("tasks:u"), cache.get("projectTasks:u:p")];
+        return { data: null, error: { message: "boom" } };
+      },
+    });
+    expect(during).toEqual([[{ id: "2", title: "b" }], []]);
+    expect(cache.get("tasks:u")).toBe(b);
+    expect(cache.get("projectTasks:u:p")).toBe(a);
+  });
+
+  it("names the migration when a column is missing", async () => {
+    const res = await runMutation({
+      request: async () => ({ data: null, error: { code: "PGRST204", message: "Could not find the 'client_id' column of 'tasks' in the schema cache" } }),
+    });
+    expect(res).toMatchObject({ ok: false, error: expect.stringContaining("016_capture_client_id.sql") });
   });
 
   it("revalidates extra keys on success", async () => {

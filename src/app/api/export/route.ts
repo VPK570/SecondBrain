@@ -16,6 +16,8 @@ const USER_TABLES = [
   "assessments",
   "assignments",
   "user_settings",
+  "notes",
+  "focus_sessions",
 ] as const;
 
 const PAGE = 1000;
@@ -34,6 +36,8 @@ export async function GET() {
         .select("*")
         .eq("user_id", user.id)
         .range(from, from + PAGE - 1);
+      // The table's migration hasn't been run, so there is nothing in it to export.
+      if (error?.code === "PGRST205" || error?.code === "42P01") break;
       if (error) {
         return NextResponse.json({ error: `${table}: ${error.message}` }, { status: 500 });
       }

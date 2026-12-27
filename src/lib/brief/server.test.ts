@@ -8,7 +8,6 @@ vi.mock("@/lib/ai/gemini", () => ({
 }));
 vi.mock("@/lib/google-calendar", () => ({
   getCalendarClient: async () => null,
-  listEvents: async () => [],
 }));
 
 import { getOrCreateBrief } from "./server";

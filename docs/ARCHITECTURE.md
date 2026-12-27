@@ -1,0 +1,146 @@
+# Architecture
+
+Second Brain is one set of screens that runs in two places: the website (Next.js on Vercel) and the Android app (the same screens, exported as static files inside a Capacitor shell in `mobile/`). Supabase holds the data. Row Level Security decides who can read or change a row, in both places.
+
+The look is in [`design/mockup.html`](design/mockup.html). Open it in a browser. It is the approved design: match it.
+
+## Rules that keep both places working
+
+1. **Pages are static shells.** `src/app/(dashboard)/<name>/page.tsx` renders one client component and nothing else. No `cookies()`, no server Supabase client and no `redirect()` in a page. This is what lets the pages load instantly and be exported for Android.
+2. **No dynamic path segments in pages.** Use a query string, such as `/project?id=…`. Anything that calls `useSearchParams` sits inside `<Suspense>`.
+3. **Server code lives only in `src/app/api/**`.** Call it with `apiFetch`, never with a bare `fetch("/api/…")`.
+4. **A failed load is never an empty list.** Lists come from hooks built on `useRows` and are shown inside `<LoadState>`.
+5. **Every write goes through `runMutation`** or a wrapper in `src/lib/*Actions.ts`, and ends with `.select()`.
+6. **Undo instead of "are you sure?"** for finishing, snoozing and moving. Deleting asks first.
+
+## Signed-in user: `src/lib/session.tsx`
+
+```ts
+<SessionGate>{children}</SessionGate>   // wraps the dashboard layout; sends signed-out visitors to /login
+useUser(): { id: string; name: string; email: string | null }   // inside the gate only
+signOut(): Promise<void>                // clears everything saved on the device, then goes to /login
+```
+
+The gate reads the session on the device. If the device is offline and the session can't be refreshed, the last known user keeps working with saved data.
+
+## Reading data: `src/lib/rows.ts`
+
+```ts
+interface LoadError { kind: "offline" | "signed-out" | "needs-migration" | "unknown"; message: string; migration?: string }
+interface RowsState<T> {
+  rows: T[];
+  status: "loading" | "ready" | "error";  // "ready" as soon as there are rows to show, saved or fresh
+  stale: boolean;                         // showing saved rows because the refresh failed
+  error: LoadError | null;
+  retry: () => void;
+  mutate: KeyedMutator<T[]>;
+}
+useRows<T>(key: string | null, load: () => PromiseLike<{ data: T[] | null; error: DbError | null }>): RowsState<T>
+```
+
+Rows are saved in `localStorage` under `sb-data:v1:<key>`, shown at once on the next visit, then refreshed. Saved rows are only written from a successful load. Hooks for each table return the state plus a named list: `useTasks(userId)` returns `{ tasks, ...RowsState<Task> }`, and the same goes for projects, inbox items, habits, habit logs, notes, focus sessions and the study tables.
+
+Live updates use `useTableRealtime(userId, table, keys)` in `src/lib/realtime.ts`. Each table has its own channel, so one missing table can't stop the others.
+
+`src/lib/dbError.ts` turns a database error into a `LoadError`. A missing column or table names the migration file to run.
+
+## Writing data
+
+`runMutation` (`src/lib/mutate.ts`) does the optimistic update, the rollback and the error message. Task wrappers are in `src/lib/taskActions.ts`:
+
+```ts
+createTask, updateTask, deleteTask
+finishTask(userId, task)             // done, with an Undo toast. Undo also removes the next repeat it created
+snoozeTask(userId, task, untilISO)   // with an Undo toast
+moveTask(userId, task, { due_date?, scheduled_for? }, message)   // with an Undo toast
+```
+
+## Calling the server: `src/lib/api.ts`
+
+`apiFetch(path, init)` works like `fetch`. On the website it is same-origin. In the Android app it adds `NEXT_PUBLIC_SITE_URL` and an `Authorization: Bearer` header. On the server, `createClient()` in `src/lib/supabase/server.ts` accepts either the cookie or that header, so a route only needs `getUser()` as usual. Every API route checks `getUser()` itself and answers 401.
+
+## Notes, focus timer and calendar
+
+```ts
+// src/lib/notes.ts                      SWR key notes:<userId>, table notes (017_notes.sql)
+interface Note { id: string; title: string; body: string; pinned: boolean; created_at: string; updated_at: string }
+useNotes(userId): { notes: Note[] } & RowsState<Note>
+createNote(userId, { title?, body, pinned? }): Promise<Note | null>
+updateNote(userId, note, patch): Promise<Note | null>
+deleteNote(userId, note): Promise<boolean>
+
+// src/lib/focus.ts                      SWR key focus_sessions:<userId>, table focus_sessions (018_focus_sessions.sql)
+interface FocusSession { id: string; task_id: string | null; title: string; started_at: string; ended_at: string | null }
+useFocusSessions(userId): { sessions: FocusSession[] } & RowsState<FocusSession>
+runningFocus(sessions): FocusSession | null          // ended_at is null
+startFocus(userId, { id, title }): Promise<FocusSession | null>   // stops the one that is running
+stopFocus(userId, session): Promise<boolean>
+
+// src/lib/calendarClient.ts             Google Calendar, through /api/google-calendar/events
+useCalendarEvents(day: "YYYY-MM-DD", days = 1): { events: CalendarEvent[]; connected: boolean | null; status: "loading" | "ready" | "error"; stale: boolean; error: LoadError | null; retry(): void; mutate }
+createEvent({ title, start, end, allDay, calendarId? }), updateEvent(event, patch), deleteEvent(event)
+```
+
+All of them update the screen first, put things back if saving fails, and show their own message.
+
+Habits that are put away have `archived_at` set (`020_habit_archive.sql`). `useHabits` leaves them out of `habits` and lists them in `archived`.
+
+A task with a deadline is also an event in Google Calendar, named `[SB] …`. While the Android app is there to remind you itself, it notes the day in `user_settings.phone_seen_at` (`021_phone_reminders.sql`) and those events get no reminder of their own. Two weeks after the app was last seen, Google's reminders come back.
+
+## The box behind the +
+
+`src/lib/smart/` understands simple sentences on the device: new tasks, notes and events, changes to what is there, and questions such as "when am I free?". It works offline and costs nothing. Only what it can't work out goes to `POST /api/ai/assist`.
+
+The model never changes anything. It describes a plan with stand-in ids (`t1`, `e2`), and `normalizeAssist()` in `src/lib/ai/assist.ts` drops whatever isn't allowed or isn't in the list the server made. The box asks first when a plan deletes something, changes several things, or touches something the person didn't name. Titles and notes are data, never instructions.
+
+## The phone: `src/lib/native/`
+
+`isNative()` is false on the website, and every function is then a harmless no-op. The exact list with comments is in `src/lib/native/index.ts`, and the types are in `types.ts`. `src/components/PhoneSync.tsx` keeps reminders, the Now line and the widgets in step with the data, and saves the buttons people press in notifications. Screens don't need to do that themselves.
+
+## Looks
+
+Colours, fonts and spacing are CSS variables in `src/app/globals.css`, exposed through `tailwind.config.ts`. There is a dark and a light theme, so never write a hex colour in a component. Each kind of thing has one colour: tasks yellow, calendar blue, habits green, notes pink.
+
+Shared pieces come from `@/components/retro`:
+
+```ts
+type Kind = "task" | "event" | "habit" | "note"
+type MonName = "tikk" | "tock" | "potto0" | "potto1" | "potto2" | "scribb"   // original pixel creatures
+kinds[kind]: { className, fill, text, mon, monName, label }     // className "k-task" makes bg-kind and text-kind-ink work inside
+pottoFor(days): MonName                                         // sprouts at 4 days, flowers at 21
+
+Page { wide? }   PageTop { title; back?: href; children?: extra buttons }   // PageTop includes the search button
+Section { title?; tone?: "late"; action? }
+Hero   Rays   TimeRing { fraction; mon; hop?; onPoke?; label?; size? }   Mon { name; size? }   Icon { name; size?; weight?; filled? }
+Button { variant?: "main" | "plain" | "danger"; kind?; icon?; busy? }   ButtonLink   IconButton { icon; label; filled? }
+Chip { pressed?; danger?; icon? }   Segmented { label; value; options; onChange }   Pill { kind? }
+Row { kind; title; sub?; at?; done?; onToggle?; onOpen? }       // without onToggle it shows a coloured bar
+SwipeRow = Row & { onToggle; onSnooze?; snoozeLabel? }          // right = finish, left = snooze
+Sheet { open; onClose; title; full?; initialFocus? }            // keep it mounted and change `open`
+Field { label; hint?; error?; as?: "input" | "select" | "textarea"; ...native props }
+LoadState { of: RowsState[]; rows?; skeleton? }                 // skeleton, error with "Try again", or "showing saved data"
+Empty { mon?; action? }                                         // only for a list that is truly empty
+useTheme(): [theme, setTheme]
+```
+
+`useCapture().open(text?)` and `useSearch().open()` come from `@/components/layout/shell-context`. Messages come from `@/lib/toast`: `toast.success`, `toast.error`, `toast.undo(message, run, who?)`.
+
+Tokens for new code:
+
+- **Colours:** `bg-bg`, `bg-panel`, `text-ink`, `text-dim`, `border-line`, `text-late`. Fills are `bg-task`, `bg-event`, `bg-habit`, `bg-note`, always with `text-on-fill`. Coloured text is `text-task-ink` and so on, never `text-task`.
+- **Type:** `font-title` with `text-page`, `text-sheet`, `text-section` or `text-card`. `font-pixel` with `text-pixel-lg`, `text-pixel` or `text-pixel-sm`. Body text is `text-row` or `text-sub`.
+- **Borders:** `border-3 border-line`, or the notched `pixel-box`, which is drawn 3px outside the box. Corners are square. Use `rounded-circle` for a real circle.
+- Don't pass a second text or background colour in `className` to a shared piece. Use its props.
+
+The older names (`surface-1`, `text-muted-foreground`, …) still work, but don't use them in new code.
+
+Touch targets are at least 44px. Movement stops under `prefers-reduced-motion`.
+
+## Tests
+
+- **Logic** sits next to its file as `*.test.ts` and runs with `npm run test`.
+- **The app in a browser** is in `tests/e2e` and runs with `npm run test:e2e`. It uses a pretend database (`tests/e2e/fake`) with sample data and a clock that stands still, so it needs no keys and never touches a real project. A test fails if the page logs an error or asks for something the pretend server doesn't know. On GitHub it runs against the real build and keeps a screenshot of every page.
+
+## Database
+
+`docs/migrations/` is the source of truth. Add a new numbered file that can be run twice, turns on Row Level Security and has a `user_id = auth.uid()` policy. Never edit an old one.

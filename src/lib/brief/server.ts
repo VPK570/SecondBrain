@@ -1,7 +1,8 @@
 // Server-only: builds, stores and returns the daily brief.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { geminiClient, geminiModel } from "@/lib/ai/gemini";
-import { getCalendarClient, listEvents } from "@/lib/google-calendar";
+import { listCalendarItems } from "@/lib/calendarServer";
+import { getCalendarClient, isInvalidGrant, markCalendarRevoked } from "@/lib/google-calendar";
 import { dedupeEvents, type CalendarEvent } from "@/lib/schedule";
 import { collectBrief, fallbackBrief, normalizeBrief, type Brief, type BriefFacts } from "./collect";
 
@@ -36,8 +37,9 @@ async function loadEvents(db: SupabaseClient, userId: string, day: string, tzOff
     if (!calendar) return [];
     const { from, to } = dayBoundsUtc(day, tzOffsetMinutes);
     const ids: string[] = settings.calendar_ids?.length ? settings.calendar_ids : ["primary"];
-    return await listEvents(userId, calendar, ids, from, to);
-  } catch {
+    return (await listCalendarItems(calendar, ids, from, to)).events;
+  } catch (e) {
+    if (isInvalidGrant(e)) await markCalendarRevoked(userId).catch(() => undefined);
     // The brief must not fail because the calendar did.
     return [] as CalendarEvent[];
   }
@@ -58,7 +60,8 @@ export async function loadBriefFacts(
       .eq("user_id", userId)
       .neq("status", "done")
       .limit(500),
-    db.from("habits").select("id, name, frequency, target_count").eq("user_id", userId),
+    // All columns, because archived_at is missing until 020_habit_archive.sql has been run.
+    db.from("habits").select("*").eq("user_id", userId),
     db.from("habit_logs").select("habit_id, logged_date, count").eq("user_id", userId).eq("logged_date", day),
     db.from("inbox_items").select("id", { count: "exact", head: true }).eq("user_id", userId).eq("state", "inbox"),
     loadEvents(db, userId, day, tzOffsetMinutes),
@@ -71,7 +74,7 @@ export async function loadBriefFacts(
   return collectBrief(
     {
       tasks: taskRows,
-      habits: habits.data ?? [],
+      habits: (habits.data ?? []).filter((h) => !h.archived_at),
       logs: logs.data ?? [],
       events: dedupeEvents(events, syncedIds),
       inboxCount: inbox.count ?? 0,

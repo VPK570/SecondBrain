@@ -1,44 +1,68 @@
 "use client";
 
+import { useRef, useState, useSyncExternalStore } from "react";
 import { BlockNoteViewRaw, useCreateBlockNote } from "@blocknote/react";
 import "@blocknote/react/style.css";
+import { toBlocks } from "@/lib/blockText";
 
 interface BlockNoteEditorProps {
-  // ponytail: Supabase returns jsonb as an already-parsed object/array, not a
-  // string, so accept both and normalize below.
+  /** Blocks from a jsonb column. They come from Supabase already parsed. */
   initialContent: unknown;
+  /** Gets the new blocks as JSON after every change. */
   onChange: (json: string) => void;
 }
 
-// ponytail: content/notes are jsonb — already an object/array at runtime, not a
-// JSON string. Coerce safely; never JSON.parse an object.
-function parseInitial(value: unknown): unknown[] {
-  if (value == null || value === "") return [];
-  let v: unknown = value;
-  if (typeof value === "string") {
-    try {
-      v = JSON.parse(value);
-    } catch {
-      return [];
-    }
-  }
-  return Array.isArray(v) ? v : [];
+/** What is on screen now, with "auto" already worked out. */
+function useShownTheme(): "light" | "dark" {
+  return useSyncExternalStore(
+    (onChange) => {
+      const observer = new MutationObserver(onChange);
+      observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+      return () => observer.disconnect();
+    },
+    () => (document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark"),
+    () => "dark" as const
+  );
 }
 
-// ponytail: split into its own chunk so the heavy editor isn't in the
-// tasks/projects initial bundles (next/dynamic handles the split).
+/**
+ * The rich text editor. It is heavy, so load it through LazyEditor.
+ *
+ * The text may first come from this device's saved copy and be refreshed a
+ * moment later. Until the first keystroke the newer text replaces the older one,
+ * or the next edit would overwrite it. After that the open editor is left alone.
+ */
 export default function BlockNoteEditor({ initialContent, onChange }: BlockNoteEditorProps) {
-  const parsed = parseInitial(initialContent);
-  const blocks = parsed.length > 0 ? parsed : undefined;
+  const edited = useRef(false);
+  const incoming = JSON.stringify(toBlocks(initialContent));
+  const [shown, setShown] = useState(incoming);
+  if (!edited.current && shown !== incoming) setShown(incoming);
+
+  return (
+    <Editor
+      key={shown}
+      initialContent={shown}
+      onChange={(json) => {
+        edited.current = true;
+        onChange(json);
+      }}
+    />
+  );
+}
+
+function Editor({ initialContent, onChange }: BlockNoteEditorProps) {
+  const theme = useShownTheme();
+  const blocks = toBlocks(initialContent);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const editor = useCreateBlockNote({ initialContent: blocks as any });
+  const editor = useCreateBlockNote({ initialContent: (blocks.length ? blocks : undefined) as any });
 
   return (
     <BlockNoteViewRaw
       editor={editor}
       onChange={() => onChange(JSON.stringify(editor.document))}
-      theme="dark"
-      className="min-h-[400px]"
+      theme={theme}
+      // Its own font, colours and focus ring don't fit the box around it, and the wide side margin is for a menu we don't show.
+      className="min-h-[200px] [&_.bn-default-styles]:!font-body [&_.bn-editor]:!bg-transparent [&_.bn-editor]:!px-3.5 [&_.bn-editor]:!text-inherit [&_.bn-editor]:!outline-none"
     />
   );
 }

@@ -48,6 +48,33 @@ const withPWA = withPWAInit({
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // No page uses next/image, so the server that resizes pictures stays off.
+  images: { unoptimized: true },
+  // In development its badge covers the Today tab.
+  devIndicators: false,
 };
 
-export default withPWA(nextConfig);
+/**
+ * The screens as plain files, for the Android app. Set by mobile/build-web.mjs,
+ * which also leaves out the server parts.
+ *
+ * trailingSlash stays false. The page /tasks becomes tasks.html, and the data
+ * Next loads when you move between pages becomes tasks.txt. With true they would
+ * be tasks/index.html and tasks/index.txt, and usePathname() would answer
+ * "/tasks/" in the app but "/tasks" on the website, so menus could not tell which
+ * page is open. Capacitor's own server can't find a page from an address in
+ * either case: MainActivity.java adds the ".html".
+ *
+ * @type {import('next').NextConfig}
+ */
+const phoneConfig = {
+  ...nextConfig,
+  output: "export",
+  trailingSlash: false,
+  // CI checks these on the whole project. The phone build is only a part of it.
+  eslint: { ignoreDuringBuilds: true },
+  typescript: { ignoreBuildErrors: true },
+};
+
+// The app's files are already on the phone, so it needs no service worker.
+export default process.env.BUILD_FOR_PHONE === "1" ? phoneConfig : withPWA(nextConfig);

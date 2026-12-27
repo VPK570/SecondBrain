@@ -1,10 +1,10 @@
 import { Suspense } from "react";
-import SettingsContent from "./SettingsContent";
+import { SettingsClient } from "@/components/settings/SettingsClient";
 
 export default function SettingsPage() {
   return (
     <Suspense>
-      <SettingsContent />
+      <SettingsClient />
     </Suspense>
   );
 }

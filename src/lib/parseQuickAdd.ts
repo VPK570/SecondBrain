@@ -1,4 +1,5 @@
 import * as chrono from "chrono-node";
+import { timedValue } from "@/lib/recurrence";
 
 export type Priority = "low" | "medium" | "high";
 
@@ -102,7 +103,7 @@ export function parseQuickAdd(
   if (r) {
     const date = r.start.date();
     hasTime = r.start.isCertain("hour");
-    dueDate = hasTime ? date.toISOString() : toLocalDateString(date);
+    dueDate = hasTime ? timedValue(date) : toLocalDateString(date);
     dueText = r.text;
     text = text.slice(0, r.index) + " " + text.slice(r.index + r.text.length);
     // Drop a dangling connector left behind: "call mom on" / "pay rent by" / "due".

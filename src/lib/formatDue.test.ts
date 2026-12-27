@@ -44,8 +44,9 @@ describe("formatDue", () => {
     expect(formatDue("2026-03-22")).toEqual({ text: "Mar 22", overdue: false });
   });
 
-  it("handles ISO datetime strings", () => {
+  it("handles timed due dates", () => {
     vi.setSystemTime(new Date(2026, 0, 15, 12, 0, 0));
-    expect(formatDue("2026-01-15T08:30:00Z")).toEqual({ text: "Today", overdue: false });
+    expect(formatDue(new Date(2026, 0, 15, 14, 30).toISOString())).toEqual({ text: "Today", overdue: false });
+    expect(formatDue(new Date(2026, 0, 15, 8, 30).toISOString())).toEqual({ text: "Today", overdue: true });
   });
 });
