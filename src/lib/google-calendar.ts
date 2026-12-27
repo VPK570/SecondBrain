@@ -5,12 +5,29 @@ const OAuth2 = google.auth.OAuth2;
 
 export const OAUTH_STATE_COOKIE = "gcal_oauth_state";
 
+/** A key as it was meant: copying one often brings a space or a line break along. */
+const env = (name: string) => process.env[name]?.trim() || undefined;
+
+/** What connecting needs, by the code Settings shows a message for. */
+const NEEDED = {
+  missing_client_id: "GOOGLE_CALENDAR_CLIENT_ID",
+  missing_client_secret: "GOOGLE_CALENDAR_CLIENT_SECRET",
+  missing_redirect_uri: "GOOGLE_CALENDAR_REDIRECT_URI",
+  missing_service_key: "SUPABASE_SERVICE_ROLE_KEY",
+};
+
+/** The first key that is missing or empty. Without this, people end up on an error page of Google's. */
+export function missingCalendarKey(): keyof typeof NEEDED | null {
+  const codes = Object.keys(NEEDED) as (keyof typeof NEEDED)[];
+  return codes.find((code) => !env(NEEDED[code])) ?? null;
+}
+
 export function getOAuth2Client() {
-  return new OAuth2(
-    process.env.GOOGLE_CALENDAR_CLIENT_ID,
-    process.env.GOOGLE_CALENDAR_CLIENT_SECRET,
-    process.env.GOOGLE_CALENDAR_REDIRECT_URI
-  );
+  return new OAuth2({
+    clientId: env(NEEDED.missing_client_id),
+    clientSecret: env(NEEDED.missing_client_secret),
+    redirectUri: env(NEEDED.missing_redirect_uri),
+  });
 }
 
 // Refresh tokens live in `user_secrets`, which only the service role can read.

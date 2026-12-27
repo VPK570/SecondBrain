@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { randomBytes } from "crypto";
-import { getOAuth2Client, OAUTH_STATE_COOKIE } from "@/lib/google-calendar";
+import { getOAuth2Client, missingCalendarKey, OAUTH_STATE_COOKIE } from "@/lib/google-calendar";
 import { createClient } from "@/lib/supabase/server";
 
 // calendar.events: read/write events on every calendar (task sync + Schedule).
@@ -17,6 +17,9 @@ export async function GET(request: Request) {
     // The Android app sends people here in a browser where they may never have signed in.
     return NextResponse.redirect(new URL("/login?next=/api/google-calendar/auth", request.url));
   }
+
+  const missing = missingCalendarKey();
+  if (missing) return NextResponse.redirect(new URL(`/settings?error=${missing}`, request.url));
 
   // CSRF protection: callback must echo this random state back.
   const state = randomBytes(24).toString("hex");
