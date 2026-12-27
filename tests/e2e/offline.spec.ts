@@ -28,12 +28,23 @@ const savedLists = (page: Page) =>
       })
   );
 
+/** Today itself loads some of these. The rest, such as the month in the calendar, follows a few seconds later. */
+const LISTS = ["tasks", "projects", "notes", "habits", "habitLogs", "inbox_items", "focus_sessions"].concat(
+  ["subjects", "topics", "studySessions", "assessments", "assignments"],
+  "calendarEvents:month"
+);
+
+/** Which of LISTS aren't on the device yet. */
+async function missingLists(page: Page) {
+  const saved = (await savedLists(page)).map((key) => (/^calendarEvents:.*:42$/.test(key) ? "calendarEvents:month" : key.split(":")[0]));
+  return LISTS.filter((name) => !saved.includes(name));
+}
+
 /** Opens only Today, and waits until the app has put away the rest by itself. */
 async function visitOnce(page: Page) {
   await open(page, "/today");
   await expect.poll(async () => (await cached(page, "pages")).length, { timeout: 30_000 }).toBeGreaterThan(14);
-  await expect.poll(async () => (await savedLists(page)).join(), { timeout: 30_000 }).toMatch(/notes:.*subjects:|subjects:.*notes:/);
-  await expect.poll(async () => (await savedLists(page)).join()).toContain("habitLogs:");
+  await expect.poll(() => missingLists(page), { timeout: 30_000 }).toEqual([]);
 }
 
 async function goOffline(page: Page, server: FakeServer) {
@@ -102,5 +113,13 @@ test("nobody's data is in a cache, and signing out leaves nothing", async ({ pag
     return lists.flat();
   });
   expect(all.length).toBeGreaterThan(20);
-  expect(all.filter((url) => url.includes("/api/") || url.includes("supabase"))).toEqual([]);
+  // Some script files have /api/ in their name too, further on.
+  expect(all.filter((url) => /^\/api\//.test(new URL(url).pathname) || url.includes("supabase"))).toEqual([]);
+
+  await page.goto("/more");
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/login/);
+  expect(await savedLists(page)).toEqual([]);
+  expect(await cached(page, "pages")).toEqual([]);
 });
