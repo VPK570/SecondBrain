@@ -52,3 +52,17 @@ export async function open(page: Page, path: string) {
   await expect(page.locator("main")).toBeVisible();
   await expect(page.getByText("Loading", { exact: true })).toHaveCount(0);
 }
+
+export async function goOffline(page: Page, server: FakeServer) {
+  server.isOffline = true;
+  await page.context().setOffline(true);
+}
+
+export async function goOnline(page: Page, server: FakeServer) {
+  server.isOffline = false;
+  await page.context().setOffline(false);
+}
+
+/** The browser reports every request that fails. That is expected offline, other errors are not. Empties the list. */
+export const otherProblems = (problems: string[]) =>
+  problems.splice(0).filter((text) => !/ERR_INTERNET_DISCONNECTED|ERR_FAILED|Failed to fetch|WebSocket/i.test(text));

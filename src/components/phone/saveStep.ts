@@ -4,6 +4,7 @@ import { startFocus, stopFocus, type FocusSession } from "@/lib/focus";
 import { setHabitCount } from "@/lib/habitActions";
 import { runMutation } from "@/lib/mutate";
 import type { PressStep } from "@/lib/native/presses";
+import { edit } from "@/lib/offline/changes";
 import { createClient } from "@/lib/supabase/client";
 import { finishTask, snoozeTask, updateTask } from "@/lib/taskActions";
 
@@ -17,6 +18,7 @@ async function setTimerTime(userId: string, id: string, patch: Partial<Pick<Focu
     key: `focus_sessions:${userId}`,
     optimistic: (list) => (list ?? []).map((row) => (row.id === id ? { ...row, ...patch } : row)),
     request: () => createClient().from("focus_sessions").update(patch).eq("id", id).select("id"),
+    offline: [edit(userId, "focus_sessions", id, patch)],
     errorMsg: "Couldn't save the timer",
   });
   return res.ok;

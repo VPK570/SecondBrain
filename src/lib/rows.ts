@@ -3,6 +3,8 @@
 import { useCallback, useMemo } from "react";
 import useSWR, { type KeyedMutator } from "swr";
 import { toLoadError, type DbError, type LoadError } from "@/lib/dbError";
+import { withChanges } from "@/lib/offline/changes";
+import { useWaitingChanges } from "@/lib/offline/outbox";
 import { readSavedRows, savedRowsEpoch, writeSavedRows } from "@/lib/savedRows";
 import { explainDbError, sessionProblem } from "@/lib/sessionProblem";
 
@@ -66,6 +68,14 @@ export async function fetchRows<T>(key: string, load: () => PromiseLike<LoadResu
   return result.data;
 }
 
+/** The rows saved for a list. The tasks of a project that was never opened are in the list of all tasks. */
+function savedList<T>(key: string): T[] | undefined {
+  const saved = readSavedRows<T>(key);
+  const [name, userId, projectId] = key.split(":");
+  if (saved || name !== "projectTasks") return saved;
+  return readSavedRows<T & { project_id?: string }>(`tasks:${userId}`)?.filter((task) => task.project_id === projectId);
+}
+
 const EMPTY: never[] = [];
 
 /** Works out what a list should show. */
@@ -77,10 +87,11 @@ export function rowsView<T>(fresh: T[] | undefined, saved: T[] | undefined, erro
 
 /**
  * A list that shows the rows saved on this device at once, then refreshes them.
+ * Changes that still wait for a connection are in it too.
  * Pass a null key while the user isn't known yet.
  */
 export function useRows<T>(key: string | null, load: () => PromiseLike<LoadResult<T>>): RowsState<T> {
-  const saved = useMemo(() => (key ? readSavedRows<T>(key) : undefined), [key]);
+  const saved = useMemo(() => (key ? savedList<T>(key) : undefined), [key]);
   const { data, error, mutate } = useSWR<T[], LoadError>(key, (k: string) => fetchRows(k, load), {
     // The app turns this on, but here it would show one key's rows under another.
     keepPreviousData: false,
@@ -94,5 +105,10 @@ export function useRows<T>(key: string | null, load: () => PromiseLike<LoadResul
   });
   const retry = useCallback(() => void mutate(), [mutate]);
   const view = rowsView(data, saved, error);
-  return { ...view, retry, mutate };
+  const waiting = useWaitingChanges();
+  const rows = useMemo(
+    () => (key && view.status === "ready" ? withChanges(key, view.rows, waiting, readSavedRows) : view.rows),
+    [key, view.status, view.rows, waiting]
+  );
+  return { ...view, rows, retry, mutate };
 }

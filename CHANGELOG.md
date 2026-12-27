@@ -4,6 +4,11 @@ What has changed in Second Brain, newest first. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Added
+
+- A home page of its own for laptops, with the whole day at a glance, and a full-screen focus timer ([#39](https://github.com/VPK570/SecondBrain/pull/39)).
+- Every page opens without internet ([#40](https://github.com/VPK570/SecondBrain/pull/40)). What you add, change, tick off or delete there waits on the device and is sent when you're back online.
+
 ### Changed
 
 - Say or type several things in one go, and each is saved on its own, also without commas. If the AI can't be reached, the app splits them itself.

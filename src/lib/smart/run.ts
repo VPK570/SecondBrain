@@ -10,6 +10,7 @@ import { dayKey } from "@/lib/dates";
 import { moveTasks, tickHabit } from "@/lib/dayActions";
 import { createNote, deleteNote, updateNote, type Note } from "@/lib/notes";
 import { shorten } from "@/lib/noteText";
+import { isOnlyHere } from "@/lib/offline/outbox";
 import { capture, type Captured } from "@/lib/offline/send";
 import type { QueuedTaskFields } from "@/lib/offline/queue";
 import type { Task } from "@/lib/queries";
@@ -63,9 +64,10 @@ export async function keepWords(userId: string, text: string, source: "typed" | 
 
 async function saveNote(userId: string, thing: NewThing): Promise<Step> {
   const fields = noteFields(thing);
-  if (navigator.onLine !== false) {
-    const { value: note } = await quietly(() => createNote(userId, fields), { errors: true });
-    if (note) return { ok: true, undo: () => void deleteNote(userId, note) };
+  const { value: note } = await quietly(() => createNote(userId, fields), { errors: true });
+  if (note) {
+    const waits = isOnlyHere("notes", note.id);
+    return { ok: true, note: waits ? ON_DEVICE : undefined, undo: () => void deleteNote(userId, note) };
   }
   const kept = await keepWords(userId, [fields.title, fields.body].filter(Boolean).join("\n"));
   return { ...kept, note: kept.note ?? "Notes couldn't be reached, so it's in your Inbox." };

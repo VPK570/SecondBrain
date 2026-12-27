@@ -130,7 +130,7 @@ describe("finishTask", () => {
     undo();
     await vi.waitFor(() => expect(writes()).toHaveLength(4));
     expect(writes()[2]).toMatchObject({ op: "update", id: task.id, body: { status: "todo", completed_at: null } });
-    expect(writes()[3]).toMatchObject({ op: "delete", id: "next" });
+    expect(writes()[3]).toMatchObject({ op: "delete", id: writes()[1].body!.id });
   });
 
   it("keeps the next repeat when reopening fails, so the series isn't lost", async () => {

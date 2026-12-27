@@ -7,6 +7,7 @@ import { requestAiParse } from "@/lib/ai/client";
 import { runMutation } from "@/lib/mutate";
 import { createNoteFromInbox, deleteNote } from "@/lib/notes";
 import { textToTask } from "@/lib/noteText";
+import { edit } from "@/lib/offline/changes";
 import type { InboxItem } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/client";
 import { createTask, deleteTask } from "@/lib/taskActions";
@@ -21,6 +22,7 @@ async function mark(userId: string, item: InboxItem, patch: InboxPatch, errorMsg
     key: `inbox_items:${userId}`,
     optimistic: (list) => (list ?? []).map((i) => (i.id === item.id ? { ...i, ...patch } : i)),
     request: () => supabase.from("inbox_items").update(patch).eq("id", item.id).select("id"),
+    offline: [edit(userId, "inbox_items", item.id, patch)],
     errorMsg,
   });
   return res.ok;

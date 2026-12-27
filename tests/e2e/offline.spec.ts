@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
-import { expect, open, test } from "./app";
-import type { FakeServer } from "./fake/server";
+import { expect, goOffline, goOnline, open, otherProblems, test } from "./app";
+import { id } from "./fake/sample";
 
 // The service worker is only in the finished build, which is what GitHub tests.
 // At home: npm run build, npm run start -- -p 3123, then CI=1 npx playwright test offline.
@@ -47,15 +47,6 @@ async function visitOnce(page: Page) {
   await expect.poll(() => missingLists(page), { timeout: 30_000 }).toEqual([]);
 }
 
-async function goOffline(page: Page, server: FakeServer) {
-  server.isOffline = true;
-  await page.context().setOffline(true);
-}
-
-/** The browser reports every request that fails. That is expected here, other errors are not. */
-const otherProblems = (problems: string[]) =>
-  problems.splice(0).filter((text) => !/ERR_INTERNET_DISCONNECTED|ERR_FAILED|Failed to fetch|WebSocket/i.test(text));
-
 test("every page opens offline, also those never visited", async ({ page, server, problems }) => {
   test.setTimeout(120_000);
   await visitOnce(page);
@@ -68,6 +59,7 @@ test("every page opens offline, also those never visited", async ({ page, server
     ["/more", "Appearance"],
     ["/tasks", "Outline blog post"],
     ["/projects", "College"],
+    [`/project?id=${id("project", 1)}`, "Prepare viva answers"],
     ["/habits", "Read 20 pages"],
     ["/study", "Operating systems"],
     ["/done", "Water the plants"],
@@ -102,6 +94,32 @@ test("an address that isn't saved shows a page of our own", async ({ page, serve
   await expect(page.getByRole("heading", { name: "You're offline" })).toBeVisible();
   await page.getByRole("link", { name: "Open Today" }).click();
   await expect(page.getByText("Buy printer paper").first()).toBeVisible();
+  expect(otherProblems(problems)).toEqual([]);
+});
+
+test("changes made offline survive a reload, and are sent once there is a connection", async ({ page, server, problems }) => {
+  const paper = () => server.db.tables.tasks.find((row) => row.title === "Buy printer paper")!;
+  const milk = () => server.db.tables.tasks.filter((row) => row.title === "Buy milk");
+  await visitOnce(page);
+  await goOffline(page, server);
+  await page.goto("/tasks");
+  await page.getByRole("button", { name: "Finish Buy printer paper" }).click();
+  await page.getByRole("textbox", { name: "Add a task" }).fill("Buy milk");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "Finish Buy milk" })).toBeVisible();
+
+  await page.goto("/today");
+  await page.goto("/tasks");
+  await expect(page.getByRole("button", { name: "Finish Buy milk" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Finish Buy printer paper" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Add. 2 waiting to sync" })).toBeVisible();
+  expect([paper().status, milk().length]).toEqual(["todo", 0]);
+
+  await goOnline(page, server);
+  await expect.poll(() => paper().status).toBe("done");
+  await expect.poll(() => milk().length).toBe(1);
+  await expect(page.getByRole("button", { name: "Add", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Finish Buy milk" })).toBeVisible();
   expect(otherProblems(problems)).toEqual([]);
 });
 

@@ -4,6 +4,7 @@ import type { TaskChange } from "@/lib/dayPlan";
 import { toggleHabitForDay, setHabitCount } from "@/lib/habitActions";
 import type { Habit, HabitLog } from "@/lib/habitQueries";
 import { runMutation } from "@/lib/mutate";
+import { edit } from "@/lib/offline/changes";
 import type { Assignment, Task } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/client";
 import { syncCalendar, taskKeys, updateTask, type TaskPatch } from "@/lib/taskActions";
@@ -37,9 +38,11 @@ async function saveChanges(userId: string, changes: { task: Task; patch: TaskPat
       if (failed) return { data: null, error: failed.error };
       return { data: results.reduce<{ id: string }[]>((all, result) => all.concat(result.data ?? []), []), error: null };
     },
+    offline: changes.map(({ task, patch }) => edit(userId, "tasks", task.id, patch)),
     errorMsg: "Couldn't move your tasks",
   });
   if (!res.ok) return false;
+  if (res.waits) return true;
   changes.forEach(({ task, patch }) => {
     if ("due_date" in patch && (task.due_date || patch.due_date || task.google_calendar_event_id)) {
       syncCalendar({ ...task, ...patch } as Task);
@@ -102,6 +105,7 @@ function setAssignmentStatus(userId: string, assignment: Assignment, status: str
     key: `assignments:${userId}`,
     optimistic: (list) => (list ?? []).map((a) => (a.id === assignment.id ? { ...a, status } : a)),
     request: () => supabase.from("assignments").update({ status }).eq("id", assignment.id).select("id"),
+    offline: [edit(userId, "assignments", assignment.id, { status })],
     errorMsg: "Couldn't save assignment",
   });
 }

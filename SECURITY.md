@@ -33,7 +33,7 @@ These are the parts where a mistake would matter most:
 - **The service role key.** `SUPABASE_SERVICE_ROLE_KEY` skips Row Level Security. Only [`src/lib/supabase/admin.ts`](src/lib/supabase/admin.ts) reads it in the app. It must never reach the browser, and every query made with it must be limited to one user or to the scheduled job.
 - **Google tokens.** Calendar refresh tokens are stored in the `user_secrets` table. It has Row Level Security on and no policies, on purpose, so only the server can read it.
 - **API routes.** Each route in `src/app/api` checks the signed-in user itself. The exception is `/api/push/tick`, which checks `CRON_SECRET` instead.
-- **Cached pages.** The service worker must never cache `/api/*` or answers from Supabase. The pages it does cache hold no data, and are cleared on sign-out together with the saved lists.
+- **Cached pages.** The service worker must never cache `/api/*` or answers from Supabase. The pages it does cache hold no data, and are cleared on sign-out together with the saved lists. Changes that couldn't be sent yet stay on the device after signing out, so they aren't lost. Only the same user sees them in the app.
 
 Out of scope: problems in Supabase, Vercel or Google themselves, and copies of the app whose owner has published their own keys or turned off Row Level Security.
 

@@ -7,6 +7,7 @@ import { Icon } from "@/components/retro/Icon";
 import { Mon } from "@/components/retro/Mon";
 import { isNavItemActive, moreItems, tabItems, type NavItem } from "@/lib/navConfig";
 import { useCapture, useSearch } from "./shell-context";
+import { SyncNote } from "./SyncNote";
 
 // More only lists the pages below, so a computer doesn't need it as a page of its own.
 const main = tabItems.filter((item) => item.href !== "/more");
@@ -57,6 +58,7 @@ export function Sidebar() {
           <SideLink key={item.href} item={item} active={isNavItemActive(pathname, item)} />
         ))}
       </nav>
+      <SyncNote />
     </aside>
   );
 }

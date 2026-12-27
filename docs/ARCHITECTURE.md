@@ -57,9 +57,21 @@ The website's pages are shells without data, so they can be kept on the device:
 
 `tests/e2e/offline.spec.ts` tests this on the finished build. It is skipped in development, where the service worker is off.
 
+Changes made without a connection wait on the device:
+
+- An action passes `runMutation` its change as rows in `offline`, made with `add`, `edit` and `remove` from `src/lib/offline/changes.ts`. A new row gets its id on the device (`newClientId()`), so sending it twice can't make two.
+- Without a connection, or when the server can't be reached, `outbox.ts` keeps the change in IndexedDB (`second-brain-changes`) and the action succeeds with `waits: true`. A later change to the same row then waits too, so they arrive in order.
+- `useRows` puts waiting changes into the loaded rows each time it shows them (`withChanges`). The loaded rows themselves stay as the database sent them.
+- `OfflineSync` sends what waits (`sendChanges.ts`), one request per row, parents before children. Only then does it do what follows a change: the calendar and the next repeat. So an action must skip those when it gets `waits`.
+- The last change to a column wins. A change that the database refuses, for example because the row was deleted on another device, is dropped with a message. After signing out, what couldn't be sent stays for the next time the same user signs in.
+
+A new table needs a place in `TABLES` and `LISTS` in `changes.ts`. The text of a note has its own way of waiting (`noteSaver.ts`), because two devices can write in the same note. Google Calendar events, settings and the AI still need a connection. Voice clips wait in the older queue (`queue.ts`).
+
+`tests/e2e/waiting.spec.ts` tests losing the connection while a page is open.
+
 ## Writing data
 
-`runMutation` (`src/lib/mutate.ts`) does the optimistic update, the rollback and the error message. Task wrappers are in `src/lib/taskActions.ts`:
+`runMutation` (`src/lib/mutate.ts`) does the optimistic update, the rollback and the error message, and keeps the change on the device when there is no connection. Until the request has ended, answers of loads of the same list are ignored, because they can be older than the change. Task wrappers are in `src/lib/taskActions.ts`:
 
 ```ts
 createTask, updateTask, deleteTask
