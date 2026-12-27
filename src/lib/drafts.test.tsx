@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/session", () => ({ useUser: () => ({ id: "u1", name: "Sam", email: null }) }));
 
 import { discardDrafts, sameJson, useDraft, type DraftField } from "./drafts";
-import { readSavedRows } from "./savedRows";
+import { readText } from "./savedRows";
 
 vi.stubGlobal("localStorage", new Storage());
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -29,7 +29,7 @@ const reply = (ok: boolean) =>
   act(async () => {
     answer.shift()!(ok);
   });
-const stored = () => readSavedRows<{ value: string }>("drafts:u1")?.map((row) => row.value) ?? [];
+const stored = () => readText<{ value: string }>("drafts:u1")?.map((row) => row.value) ?? [];
 
 beforeEach(() => {
   vi.useFakeTimers();

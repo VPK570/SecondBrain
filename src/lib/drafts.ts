@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { readSavedRows, savedRowsEpoch, writeSavedRows } from "@/lib/savedRows";
+import { keepText, readText, savedRowsEpoch } from "@/lib/savedRows";
 import { useUser } from "@/lib/session";
 
 // Text that is being typed. It is kept outside the component, so closing a sheet
@@ -50,14 +50,14 @@ function put(name: string, draft: Draft | null) {
   listeners.slice().forEach((listener) => listener());
 }
 
-const rowsKey = (userId: string) => `drafts:${userId}`;
+const rowsKey = (userId: string) => `drafts:${userId}` as const;
 
 function keepOnDevice({ userId, epoch }: Pick<Job, "userId" | "epoch">) {
   const unsaved = Object.keys(drafts).filter((name) => {
     const job = jobs[name];
     return job?.userId === userId && job.ready && drafts[name].state !== "saved";
   });
-  writeSavedRows(rowsKey(userId), unsaved.map((name) => ({ id: name, value: drafts[name].value })), epoch);
+  keepText(rowsKey(userId), unsaved.map((name) => ({ id: name, value: drafts[name].value })), epoch);
 }
 
 const restored: Record<string, true> = {};
@@ -66,7 +66,7 @@ const restored: Record<string, true> = {};
 function restore(userId: string) {
   if (restored[userId]) return;
   restored[userId] = true;
-  const rows = readSavedRows<{ id: string; value: unknown }>(rowsKey(userId)) ?? [];
+  const rows = readText<{ id: string; value: unknown }>(rowsKey(userId)) ?? [];
   rows.forEach(({ id, value }) => {
     if (drafts[id]) return;
     drafts[id] = { value, state: "failed" };

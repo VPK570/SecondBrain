@@ -20,7 +20,7 @@ import {
   type CalendarItem,
   type CalendarState,
 } from "./calendarClient";
-import { clearSavedRows } from "./savedRows";
+import { clearSavedRows, readSavedRows, writeSavedRows } from "./savedRows";
 import { __resetToasts, getToasts } from "./toast";
 
 // Newer Node versions have an empty localStorage of their own that hides happy-dom's.
@@ -138,26 +138,25 @@ describe("useCalendarEvents", () => {
 
   it("shows saved events when offline, until signing out", async () => {
     freshDay();
-    const key = `sb-data:v1:calendarEvents:u1:${day}:1`;
-    const answer = { connected: true, day, days: 1, events, calendars: [] };
-    localStorage.setItem(key, JSON.stringify([answer]));
+    const key = `calendarEvents:u1:${day}:1`;
+    writeSavedRows(key, [{ connected: true, day, days: 1, events, calendars: [] }]);
     load = () => Promise.reject(new TypeError("Failed to fetch"));
     await show(day);
     expect(state).toMatchObject({ connected: true, status: "ready", stale: true, error: { kind: "offline" } });
     expect(titles()).toEqual(["call"]);
-    clearSavedRows();
-    expect(localStorage.getItem(key)).toBeNull();
+    void clearSavedRows();
+    expect(readSavedRows(key)).toBeUndefined();
   });
 
   it("saves what it loads, and forgets days long gone", async () => {
     freshDay();
-    const old = "sb-data:v1:calendarEvents:u1:2026-01-01:1";
-    localStorage.setItem(old, "[]");
-    localStorage.setItem("sb-data:v1:tasks:u1", "[]");
+    const old = "calendarEvents:u1:2026-01-01:1";
+    writeSavedRows(old, []);
+    writeSavedRows("tasks:u1", []);
     await show(day);
-    expect(localStorage.getItem(`sb-data:v1:calendarEvents:u1:${day}:1`)).toContain('"call"');
-    expect(localStorage.getItem(old)).toBeNull();
-    expect(localStorage.getItem("sb-data:v1:tasks:u1")).toBe("[]");
+    expect(readSavedRows(`calendarEvents:u1:${day}:1`)).toMatchObject([{ events: [{ title: "call" }] }]);
+    expect(readSavedRows(old)).toBeUndefined();
+    expect(readSavedRows("tasks:u1")).toEqual([]);
   });
 });
 

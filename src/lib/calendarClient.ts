@@ -4,6 +4,7 @@ import { useCallback, useMemo } from "react";
 import useSWR, { mutate as swrMutate, type KeyedMutator } from "swr";
 import { apiFetch } from "@/lib/api";
 import {
+  answerFrom,
   changeAnswer,
   eventInDays,
   isTooFarToKeep,
@@ -22,7 +23,7 @@ import { runMutation, type DbResult } from "@/lib/mutate";
 import { newClientId } from "@/lib/offline/queue";
 import { parseLocalDate } from "@/lib/parseLocalDate";
 import { rowsView, type RowsState } from "@/lib/rows";
-import { readSavedRows, savedRowsEpoch, writeSavedRows } from "@/lib/savedRows";
+import { dropSavedRows, readSavedRows, savedKeys, savedRowsEpoch, writeSavedRows } from "@/lib/savedRows";
 import { useUser } from "@/lib/session";
 import { showToast, toast } from "@/lib/toast";
 
@@ -74,18 +75,12 @@ function eventsUrl(day: string, days: number) {
 
 /** Forgets saved days far from today. Every day looked at is saved apart, so they would pile up. */
 function dropOldSaved(today = dayKey(new Date())) {
-  try {
-    const store = window.localStorage;
-    const old: string[] = [];
-    for (let i = 0; i < store.length; i++) {
-      const key = store.key(i) ?? "";
-      const day = key.match(/:calendarEvents:.*:(\d{4}-\d\d-\d\d):\d+$/)?.[1];
-      if (day && isTooFarToKeep(day, today)) old.push(key);
-    }
-    old.forEach((key) => store.removeItem(key));
-  } catch {
-    // Storage is blocked, so there is nothing to tidy.
-  }
+  dropSavedRows(
+    savedKeys(KEY).filter((key) => {
+      const day = key.match(/:(\d{4}-\d\d-\d\d):\d+$/)?.[1];
+      return day && isTooFarToKeep(day, today);
+    })
+  );
 }
 
 async function readError(res: Response): Promise<ErrorBody> {
@@ -140,11 +135,20 @@ export interface CalendarState {
 
 const NO_CALENDARS: CalendarSource[] = [];
 
+/** These days as saved on the device, or put together from another stretch that has them. */
+function savedAnswer(userId: string, key: string, day: string, days: number): CalendarAnswer[] | undefined {
+  const exact = readSavedRows<CalendarAnswer>(key);
+  if (exact) return exact;
+  const others = savedKeys(`${KEY}${userId}:`).map((other) => readSavedRows<CalendarAnswer>(other)?.[0]);
+  const found = answerFrom(others.filter((answer): answer is CalendarAnswer => Boolean(answer?.day)), day, days);
+  return found && [found];
+}
+
 /** `useCalendarEvents`, plus the calendars the events came from. */
 export function useCalendar(day: string, days = 1): CalendarState & { calendars: CalendarSource[] } {
   const user = useUser();
   const key = `${KEY}${user.id}:${day}:${days}`;
-  const saved = useMemo(() => readSavedRows<CalendarAnswer>(key), [key]);
+  const saved = useMemo(() => savedAnswer(user.id, key, day, days), [user.id, key, day, days]);
   const { data, error, mutate } = useSWR<CalendarAnswer[], LoadError>(key, () => fetchAnswer(key, day, days), {
     // The app turns this on, but here it would show one day's events under another.
     keepPreviousData: false,

@@ -13,7 +13,7 @@ import { moreItems, tabItems } from "@/lib/navConfig";
 import { useNotes } from "@/lib/notes";
 import { findOlderTasks } from "@/lib/olderTasks";
 import { useInboxItems, useProjects, useSubjects, useTasks, type Task } from "@/lib/queries";
-import { readSavedRows } from "@/lib/savedRows";
+import { readSavedRows, savedKeys } from "@/lib/savedRows";
 import { matchRank, rankDocs, recentDocs } from "@/lib/search";
 import {
   eventDoc,
@@ -276,7 +276,6 @@ function useEverything(userId: string) {
 }
 
 const CALENDAR_KEY = "calendarEvents:";
-const SAVED = "sb-data:v1:";
 
 /** Every stretch of calendar that was loaded, in this visit or kept from an earlier one. Asks Google nothing. */
 function useLoadedCalendar(userId: string): unknown[] {
@@ -284,14 +283,7 @@ function useLoadedCalendar(userId: string): unknown[] {
   return useMemo(() => {
     const mine = `${CALENDAR_KEY}${userId}:`;
     const answers: Record<string, unknown[] | undefined> = {};
-    try {
-      for (let i = 0; i < window.localStorage.length; i++) {
-        const key = (window.localStorage.key(i) ?? "").replace(SAVED, "");
-        if (key.indexOf(mine) === 0) answers[key] = readSavedRows(key);
-      }
-    } catch {
-      // Storage is blocked. What this visit loaded is still there.
-    }
+    savedKeys(mine).forEach((key) => (answers[key] = readSavedRows(key)));
     Array.from(cache.keys()).forEach((key) => {
       const data: unknown = key.indexOf(mine) === 0 ? cache.get(key)?.data : undefined;
       if (Array.isArray(data)) answers[key] = data;

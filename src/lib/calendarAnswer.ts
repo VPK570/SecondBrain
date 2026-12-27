@@ -36,6 +36,19 @@ export function changeAnswer(answer: CalendarAnswer, old: CalendarItem | null, n
   return { ...answer, events };
 }
 
+/**
+ * What earlier answers know about these days, for when Google can't be asked.
+ * Takes the one that has the first day and reaches the furthest, because the
+ * same days are never asked for in the same stretch the next morning.
+ */
+export function answerFrom(answers: CalendarAnswer[], day: string, days: number): CalendarAnswer | undefined {
+  const endOf = (answer: CalendarAnswer) => shiftDay(answer.day, answer.days);
+  const best = answers
+    .filter((answer) => answer.day <= day && endOf(answer) > day)
+    .sort((a, b) => (endOf(a) < endOf(b) ? 1 : -1))[0];
+  return best && { ...best, day, days, events: best.events.filter((event) => eventInDays(event, day, days)) };
+}
+
 /** Days kept on the device before and after today. Older ones would fill it up. */
 const KEEP_BEFORE = 45;
 const KEEP_AFTER = 75;

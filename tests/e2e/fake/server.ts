@@ -35,6 +35,8 @@ export class FakeServer {
   events: Row[] = sampleEvents();
   /** Requests that nothing here answers. A test fails if there are any. */
   readonly unknown: string[] = [];
+  /** No connection: nothing answers any more. */
+  isOffline = false;
 
   async attach(context: BrowserContext, site: string) {
     // Playwright asks the newest route first, so this one only gets what is left.
@@ -56,6 +58,7 @@ export class FakeServer {
   }
 
   private supabase(route: Route) {
+    if (this.isOffline) return route.abort("internetdisconnected");
     const request = route.request();
     if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS });
     const url = new URL(request.url());
@@ -78,6 +81,7 @@ export class FakeServer {
   }
 
   private api(route: Route) {
+    if (this.isOffline) return route.abort("internetdisconnected");
     const request = route.request();
     const url = new URL(request.url());
     const method = request.method();

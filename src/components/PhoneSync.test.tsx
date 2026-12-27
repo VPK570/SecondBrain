@@ -149,9 +149,12 @@ describe("PhoneSync", () => {
     await render();
     await settle();
     fake.events = { events: [], status: "error" };
+    // Something else changes, so the phone gets a new plan.
+    fake.lists.tasks = list([task("a")]);
     await render();
     await settle();
     expect(fake.syncPhone).toHaveBeenCalledTimes(2);
+    expect(lastPlan()?.tasks).toHaveLength(1);
     expect(lastPlan()?.events).toHaveLength(1);
   });
 
