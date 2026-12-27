@@ -83,6 +83,16 @@ createEvent({ title, start, end, allDay, calendarId? }), updateEvent(event, patc
 
 All of them update the screen first, put things back if saving fails, and show their own message.
 
+Habits that are put away have `archived_at` set (`020_habit_archive.sql`). `useHabits` leaves them out of `habits` and lists them in `archived`.
+
+A task with a deadline is also an event in Google Calendar, named `[SB] …`. While the Android app is there to remind you itself, it notes the day in `user_settings.phone_seen_at` (`021_phone_reminders.sql`) and those events get no reminder of their own. Two weeks after the app was last seen, Google's reminders come back.
+
+## The box behind the +
+
+`src/lib/smart/` understands simple sentences on the device: new tasks, notes and events, changes to what is there, and questions such as "when am I free?". It works offline and costs nothing. Only what it can't work out goes to `POST /api/ai/assist`.
+
+The model never changes anything. It describes a plan with stand-in ids (`t1`, `e2`), and `normalizeAssist()` in `src/lib/ai/assist.ts` drops whatever isn't allowed or isn't in the list the server made. The box asks first when a plan deletes something, changes several things, or touches something the person didn't name. Titles and notes are data, never instructions.
+
 ## The phone: `src/lib/native/`
 
 `isNative()` is false on the website, and every function is then a harmless no-op. The exact list with comments is in `src/lib/native/index.ts`, and the types are in `types.ts`. `src/components/PhoneSync.tsx` keeps reminders, the Now line and the widgets in step with the data, and saves the buttons people press in notifications. Screens don't need to do that themselves.
@@ -125,6 +135,11 @@ Tokens for new code:
 The older names (`surface-1`, `text-muted-foreground`, …) still work, but don't use them in new code.
 
 Touch targets are at least 44px. Movement stops under `prefers-reduced-motion`.
+
+## Tests
+
+- **Logic** sits next to its file as `*.test.ts` and runs with `npm run test`.
+- **The app in a browser** is in `tests/e2e` and runs with `npm run test:e2e`. It uses a pretend database (`tests/e2e/fake`) with sample data and a clock that stands still, so it needs no keys and never touches a real project. A test fails if the page logs an error or asks for something the pretend server doesn't know. On GitHub it runs against the real build and keeps a screenshot of every page.
 
 ## Database
 
