@@ -1,5 +1,10 @@
+import { Suspense } from "react";
 import { TodayClient } from "@/components/TodayClient";
 
 export default function TodayPage() {
-  return <TodayClient />;
+  return (
+    <Suspense>
+      <TodayClient />
+    </Suspense>
+  );
 }
