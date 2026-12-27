@@ -1,5 +1,6 @@
 // Shared types + validation for /api/ai/parse. Pure: safe to unit-test and
 // to import from client code (no SDK or secrets here).
+import { timedDueDate } from "@/lib/calendarSlots";
 
 export type AiItemType = "task" | "note" | "idea";
 export type AiPriority = "low" | "medium" | "high";
@@ -123,43 +124,53 @@ export function toDueDate(dueLocal: unknown, tzOffsetMinutes: number): string | 
   const [, y, m, d, hh, mm] = timed.map(Number);
   if (hh > 23 || mm > 59) return null;
   const utcMs = Date.UTC(y, m - 1, d, hh, mm) + tzOffsetMinutes * 60_000;
-  return new Date(utcMs).toISOString();
+  return timedDueDate(utcMs);
 }
 
-function isRealDate(ymd: string) {
+export function isRealDate(ymd: string) {
   const [y, m, d] = ymd.split("-").map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d));
   return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
 }
 
+export interface NormalizeOptions {
+  projectIds: string[];
+  tzOffsetMinutes: number;
+}
+
+export const asObject = (raw: unknown) => (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+export const asPriority = (raw: unknown): AiPriority | null => (raw === "low" || raw === "medium" || raw === "high" ? raw : null);
+/** What isn't a number counts as not sure at all. */
+export const asConfidence = (raw: unknown) => (typeof raw === "number" && Number.isFinite(raw) ? Math.max(0, Math.min(1, raw)) : 0);
+export const asText = (raw: unknown, max: number) => (typeof raw === "string" ? raw.trim().slice(0, max) : "");
+
+/** One item the model made, or null without a title. */
+export function normalizeItem(raw: unknown, opts: NormalizeOptions): AiItem | null {
+  const i = asObject(raw);
+  const title = asText(i.title, 200);
+  if (!title) return null;
+  const type: AiItemType = i.type === "note" || i.type === "idea" ? i.type : "task";
+  return {
+    type,
+    title,
+    details: asText(i.details, 2000),
+    due_date: type === "task" ? toDueDate(i.due_local, opts.tzOffsetMinutes) : null,
+    priority: type === "task" ? asPriority(i.priority) : null,
+    project_id: typeof i.project_id === "string" && opts.projectIds.includes(i.project_id) ? i.project_id : null,
+    confidence: asConfidence(i.confidence),
+  };
+}
+
+export const MAX_ITEMS = 25;
+
 /** Defensive normalisation of the model output; never trust it blindly. */
-export function normalizeModelOutput(
-  raw: unknown,
-  opts: { projectIds: string[]; tzOffsetMinutes: number; fallbackTranscript?: string }
-): AiParseResult {
-  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-  const transcript =
-    typeof r.transcript === "string" && r.transcript.trim() ? r.transcript.trim() : (opts.fallbackTranscript ?? "");
+export function normalizeModelOutput(raw: unknown, opts: NormalizeOptions & { fallbackTranscript?: string }): AiParseResult {
+  const r = asObject(raw);
+  const transcript = asText(r.transcript, Infinity) || (opts.fallbackTranscript ?? "");
   const list = Array.isArray(r.items) ? r.items : [];
-  const items: AiItem[] = [];
-  for (const it of list.slice(0, 25)) {
-    if (!it || typeof it !== "object") continue;
-    const i = it as Record<string, unknown>;
-    const title = typeof i.title === "string" ? i.title.trim().slice(0, 200) : "";
-    if (!title) continue;
-    const type: AiItemType = i.type === "note" || i.type === "idea" ? i.type : "task";
-    const priority = i.priority === "low" || i.priority === "medium" || i.priority === "high" ? i.priority : null;
-    const projectId = typeof i.project_id === "string" && opts.projectIds.includes(i.project_id) ? i.project_id : null;
-    const conf = typeof i.confidence === "number" && Number.isFinite(i.confidence) ? i.confidence : 0;
-    items.push({
-      type,
-      title,
-      details: typeof i.details === "string" ? i.details.trim().slice(0, 2000) : "",
-      due_date: type === "task" ? toDueDate(i.due_local, opts.tzOffsetMinutes) : null,
-      priority: type === "task" ? priority : null,
-      project_id: projectId,
-      confidence: Math.max(0, Math.min(1, conf)),
-    });
-  }
+  const items = list
+    .slice(0, MAX_ITEMS)
+    .map((item) => normalizeItem(item, opts))
+    .filter((item): item is AiItem => item !== null);
   return { transcript, items };
 }

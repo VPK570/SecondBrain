@@ -2,6 +2,8 @@
 
 import { createClient } from "@/lib/supabase/client";
 import { runMutation } from "@/lib/mutate";
+import { createNote } from "@/lib/notes";
+import { quietly } from "@/lib/smart/quietly";
 import { createTask } from "@/lib/taskActions";
 import { AUTO_ACCEPT_CONFIDENCE, type AiItem, type AiParseResult } from "./schema";
 
@@ -20,7 +22,12 @@ export function detailsToContent(details: string) {
   return details.split(/\n+/).map((line) => ({ type: "paragraph", content: line }));
 }
 
-/** Where an AI item goes: task, review pile, or inbox note. Pure, for testing. */
+/** Notes have no type of their own, so an idea says so in its title. */
+export function noteFields({ type, title, details }: Pick<AiItem, "title" | "details"> & { type: string }) {
+  return { title: type === "idea" && title && !/^idea\b/i.test(title) ? `Idea: ${title}` : title, body: details };
+}
+
+/** Where an AI item goes: task, review pile, or note. Pure, for testing. */
 export function routeItem(item: AiItem): "task" | "unsure" | "note" {
   if (item.type !== "task") return "note";
   return item.confidence >= AUTO_ACCEPT_CONFIDENCE ? "task" : "unsure";
@@ -30,7 +37,7 @@ export function summarize(s: ApplySummary) {
   const parts: string[] = [];
   if (s.tasks) parts.push(`${s.tasks} task${s.tasks > 1 ? "s" : ""} added`);
   if (s.unsure) parts.push(`${s.unsure} to review`);
-  if (s.notes) parts.push(`${s.notes} note${s.notes > 1 ? "s" : ""} in Inbox`);
+  if (s.notes) parts.push(`${s.notes} note${s.notes > 1 ? "s" : ""} saved`);
   if (s.failed) parts.push(`${s.failed} failed`);
   return parts.join(" · ") || "Nothing to add";
 }
@@ -39,7 +46,7 @@ export function summarize(s: ApplySummary) {
  * Apply a parse result:
  * - tasks with confidence ≥ 0.8 → created as normal tasks
  * - less certain tasks → created with is_unsure (shown on /review)
- * - notes and ideas → inbox items (already processed by AI)
+ * - notes and ideas → notes, or the inbox when that doesn't work
  * If `sourceItemId` is given, that inbox item is marked converted afterwards.
  */
 export async function applyAiResult(
@@ -53,6 +60,11 @@ export async function applyAiResult(
   for (const item of result.items) {
     const route = routeItem(item);
     if (route === "note") {
+      const { value: note } = await quietly(() => createNote(userId, noteFields(item)), { errors: true });
+      if (note) {
+        summary.notes++;
+        continue;
+      }
       const res = await runMutation({
         request: () =>
           supabase

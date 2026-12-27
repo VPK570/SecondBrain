@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { SWRConfig } from "swr";
+import { PhoneSync } from "@/components/PhoneSync";
 import { CommandPalette } from "@/components/shared/CommandPalette";
 import { OfflineSync } from "@/components/shared/OfflineSync";
 import { Toaster } from "@/components/shared/Toast";
@@ -93,6 +94,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <CommandPalette open={searchOpen} onClose={closeSearch} />
           <Toaster />
           <OfflineSync />
+          <PhoneSync />
         </SearchContext.Provider>
       </CaptureContext.Provider>
     </SWRConfig>

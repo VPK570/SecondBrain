@@ -16,6 +16,11 @@ export interface QueuedTaskFields {
   due_date: string | null;
   priority?: "low" | "medium" | "high";
   project_id: string | null;
+  recurrence_rule?: string | null;
+  estimated_minutes?: number | null;
+  /** Blocks for the editor, as in tasks.content. */
+  content?: string | null;
+  is_unsure?: boolean;
 }
 
 export type QueuedCapture =

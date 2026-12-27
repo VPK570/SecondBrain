@@ -6,12 +6,19 @@ import { toast } from "@/lib/toast";
 import { flushQueue } from "@/lib/offline/queue";
 import { idbStorage, queueAvailable } from "@/lib/offline/storage";
 import { sendCapture } from "@/lib/offline/send";
+import { useUser } from "@/lib/session";
 
 const RETRY_EVERY_MS = 30_000;
 
 /** Sends offline captures when the app opens, comes back online or becomes visible. */
 export function OfflineSync() {
+  const { id: userId } = useUser();
   const running = useRef(false);
+
+  // A note typed just before the app was closed. After this it tries again by itself.
+  useEffect(() => {
+    import("@/lib/noteDrafts").then(({ resumeNotes }) => resumeNotes(userId)).catch(() => undefined);
+  }, [userId]);
 
   useEffect(() => {
     if (!queueAvailable()) return;
@@ -21,8 +28,8 @@ export function OfflineSync() {
       if (running.current || navigator.onLine === false) return;
       running.current = true;
       try {
-        const userId = (await supabase.auth.getSession()).data.session?.user.id;
-        if (!userId) return;
+        const { session } = (await supabase.auth.getSession()).data;
+        if (session?.user.id !== userId) return;
         const pending = (await idbStorage.all()).filter((i) => i.userId === userId);
         if (!pending.length) return;
         const run = () => flushQueue(idbStorage, userId, sendCapture);
@@ -32,7 +39,7 @@ export function OfflineSync() {
           ? await navigator.locks.request("sb-capture-flush", { ifAvailable: true }, (lock) => (lock ? run() : null))
           : await run();
         if (result?.sent) {
-          toast.success(`Synced ${result.sent} offline capture${result.sent === 1 ? "" : "s"}`);
+          toast.success(result.sent === 1 ? "Back online, 1 thing saved" : `Back online, ${result.sent} things saved`);
         }
       } catch {
         // Try again on the next trigger.
@@ -51,7 +58,7 @@ export function OfflineSync() {
       document.removeEventListener("visibilitychange", onVisible);
       clearInterval(timer);
     };
-  }, []);
+  }, [userId]);
 
   return null;
 }
