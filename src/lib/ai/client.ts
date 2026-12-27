@@ -31,7 +31,7 @@ export async function requestAiParse(input: { text?: string; audio?: string; mim
   return json as AiParseResponse;
 }
 
-export type AiTrouble = "offline" | "off" | "quota" | "failed";
+export type AiTrouble = "offline" | "off" | "quota" | "busy" | "failed";
 
 /** Why the AI didn't help. The message can be shown as it is. */
 export class AiUnavailable extends Error {
@@ -45,6 +45,7 @@ const TROUBLE: Record<AiTrouble, string> = {
   offline: "You're offline, so I can't work that one out.",
   off: "The AI isn't set up here, so I only understand simple things.",
   quota: "That's all the AI help for today. I still understand simple things.",
+  busy: "The AI is very busy right now.",
   failed: "The AI couldn't answer just now.",
 };
 
@@ -63,7 +64,7 @@ export async function requestAssist(text: string): Promise<SmartPlan> {
   }
   const json = await res.json().catch(() => null);
   if (res.ok && json?.plan) return json.plan as SmartPlan;
-  throw new AiUnavailable(json?.reason === "off" || json?.reason === "quota" ? json.reason : "failed");
+  throw new AiUnavailable(["off", "quota", "busy"].includes(json?.reason) ? json.reason : "failed");
 }
 
 export function blobToBase64(blob: Blob): Promise<string> {

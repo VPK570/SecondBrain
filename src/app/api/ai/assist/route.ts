@@ -15,7 +15,7 @@ export const maxDuration = 60;
 
 const DAILY_LIMIT = Number(process.env.AI_DAILY_LIMIT ?? 50);
 
-const fail = (error: string, status: number, reason?: "off" | "quota" | "failed") =>
+const fail = (error: string, status: number, reason?: "off" | "quota" | "busy" | "failed") =>
   NextResponse.json({ error, reason }, { status });
 
 /** The next two weeks, or null without a calendar. The rest of the plan works without it. */
@@ -89,6 +89,8 @@ export async function POST(request: NextRequest) {
   } catch (e) {
     // What Google says about a failure is for the log, not for the person.
     console.error("assist failed:", e instanceof Error ? e.message : e);
+    const { status } = e as { status?: number };
+    if (status === 429 || status === 503) return fail("The AI is very busy right now", 503, "busy");
     return fail("The AI couldn't answer just now", 502, "failed");
   }
 }

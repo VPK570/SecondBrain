@@ -3,7 +3,7 @@ import { dayKey } from "@/lib/dates";
 import { isAllDayValue } from "@/lib/recurrence";
 import { at, context, NOW, task } from "./fixtures";
 import type { AnswerPlan, ChangePlan, SavePlan, SmartContext, SmartPlan, UnclearPlan } from "./types";
-import { planAs, understand } from "./understand";
+import { planAs, splitPlan, understand } from "./understand";
 
 const ctx = context();
 
@@ -304,6 +304,27 @@ describe("unclear", () => {
   it("sends several things at once to Gemini", () => {
     expect(unclear("buy milk tomorrow and call dad on friday").askAi).toBe(true);
     expect(unclear("essay\nlab report\ncall dad friday").askAi).toBe(true);
+  });
+  it.each([
+    "buy milk and call mom",
+    "remind me to pay the rent and email the professor",
+    "i need to finish the report by friday and book a train ticket",
+    // Finishing the sheet is only half of what was said.
+    "finish the maths sheet and remind me to call dad",
+  ])("doesn't squeeze “%s” into one task", (text) => {
+    expect(unclear(text)).toMatchObject({ askAi: true, title: "That sounds like more than one thing" });
+  });
+  it("splits new things itself when Gemini can't be reached", () => {
+    const parts = splitPlan("hey tikk, tomorrow i have to submit the dbms assignment then call dad at 5 and also buy groceries", ctx)!;
+    expect(parts.things.map((thing) => [thing.title, thing.type, local(thing.due_date)])).toEqual([
+      ["Submit the dbms assignment", "task", "2026-12-31"],
+      ["Call dad", "task", "2026-12-31 17:00"],
+      ["Buy groceries", "task", "2026-12-31"],
+    ]);
+    expect(splitPlan("buy milk and eggs", ctx)).toBeNull();
+    // One part would change something, and that needs more than a guess.
+    expect(splitPlan("finish the maths sheet and remind me to call dad", ctx)).toBeNull();
+    expect(splitPlan("buy milk and delete the gym task", ctx)).toBeNull();
   });
   it("lets the user decide the kind", () => {
     expect((planAs("note", "call mom tomorrow", ctx) as SavePlan).things[0]).toMatchObject({ type: "note", title: "Call mom tomorrow" });

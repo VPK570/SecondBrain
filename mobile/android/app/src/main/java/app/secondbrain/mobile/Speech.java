@@ -19,6 +19,9 @@ import java.util.Locale;
 /** Speech to text and reading aloud, with what Android has built in. Everything here runs on the main thread. */
 final class Speech {
 
+    /** How long it may be quiet before listening stops. */
+    private static final int PAUSE_MS = 2500;
+
     private final Context c;
     private final Handler main = new Handler(Looper.getMainLooper());
 
@@ -82,6 +85,9 @@ final class Speech {
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
                 .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, c.getPackageName())
                 .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                // People pause between two things. Not every recognizer listens to this.
+                .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, PAUSE_MS)
+                .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, PAUSE_MS)
         );
     }
 

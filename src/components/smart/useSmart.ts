@@ -6,7 +6,7 @@ import { hush, readAloud } from "@/lib/smart/aloud";
 import { askText, mustAsk } from "@/lib/smart/describe";
 import { keepWords, runChange, runSave, type Outcome } from "@/lib/smart/run";
 import type { AnswerPlan, ChangePlan, Option, SavePlan, SmartPlan, UnclearPlan } from "@/lib/smart/types";
-import { planAs, understand } from "@/lib/smart/understand";
+import { planAs, splitPlan, understand } from "@/lib/smart/understand";
 import { useSmartRows } from "./useSmartRows";
 
 export type Reply =
@@ -69,9 +69,10 @@ export function useSmart({ userId, setTurns, onLost }: SmartOptions) {
     return id;
   }
 
-  async function carryOut(id: number, said: string, plan: SavePlan | ChangePlan) {
+  async function carryOut(id: number, said: string, plan: SavePlan | ChangePlan, notes: string[] = []) {
     const outcome = await (plan.kind === "save" ? runSave(userId, plan, live.current) : runChange(userId, plan, live.current));
-    if (!outcome.any) {
+    if (outcome.any) outcome.lines.push(...notes);
+    else {
       outcome.lines.push(BACK);
       onLost(said);
     }
@@ -121,7 +122,9 @@ export function useSmart({ userId, setTurns, onLost }: SmartOptions) {
     try {
       next = await requestAssist(said);
     } catch (e) {
-      return keep(id, said, by, e instanceof AiUnavailable ? e.message : "The AI couldn't answer just now.");
+      const why = e instanceof AiUnavailable ? e.message : "The AI couldn't answer just now.";
+      const split = splitPlan(said, live.current);
+      return split ? carryOut(id, said, split, [`${why} I split this up myself, so have a look.`]) : keep(id, said, by, why);
     }
     return follow(id, said, by, next.kind === "unclear" ? { ...next, question: plan.question } : next, true);
   }

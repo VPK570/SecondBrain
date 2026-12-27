@@ -15,7 +15,9 @@ export function geminiModel() {
 export function geminiClient() {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new Error("GEMINI_API_KEY is not configured");
-  return new GoogleGenAI({ apiKey });
+  // The "-latest" names only exist on v1beta, and the library asks v1 unless told otherwise.
+  // A second try is for when Google is busy. More would outlast the request.
+  return new GoogleGenAI({ apiKey, apiVersion: "v1beta", httpOptions: { retryOptions: { attempts: 2 } } });
 }
 
 export interface ParseInput {
@@ -40,7 +42,7 @@ ${projectList}
 
 ${hasAudio ? "The input is a voice recording. First transcribe it verbatim into `transcript`." : "The input is text. Copy it unchanged into `transcript`."}
 
-Then split it into separate items:
+Then split it into separate items. Speech has no commas, so start a new item at every new thing. A day said once at the start counts for every item that has no day of its own.
 - type "task": something to do. "note": information to keep. "idea": a possibility to explore later.
 - title: short and imperative for tasks ("Email Sam the report"), max 120 chars, same language as the input.
 - details: anything useful that didn't fit the title, else "".
@@ -63,8 +65,7 @@ async function askForJson(parts: Part[], schema: object, timeoutMs?: number): Pr
     config: {
       responseMimeType: "application/json",
       responseJsonSchema: schema,
-      temperature: 0.2,
-      ...(timeoutMs ? { httpOptions: { timeout: timeoutMs } } : {}),
+      ...(timeoutMs ? { httpOptions: { timeout: timeoutMs, retryOptions: { attempts: 2 } } } : {}),
     },
   });
   try {
@@ -107,7 +108,7 @@ DATA>>>
 ${context.left ? `There are ${context.left} more things that aren't listed. If the answer may depend on them, say so.` : ""}
 
 kind:
-- "save": something new. Fill items, one for each separate thing.
+- "save": something new. Fill items, one for each separate thing. Speech has no commas, so start a new item at every new thing. A day said once at the start counts for every item that has no day of its own.
 - "change": change things from DATA. Fill changes. If they also ask for something new, fill items too.
 - "answer": a question. Fill answer (one short sentence, at most 120 characters) and lines (at most 6 short facts), using only DATA and the current date-time. Never guess about anything that isn't there: say you can't see it.
 - "unclear": you can't tell what they want, or several things in DATA match equally well. Put a short question in answer.
