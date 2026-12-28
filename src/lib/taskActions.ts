@@ -4,6 +4,9 @@ import { apiFetch } from "@/lib/api";
 import { dueDay, dueDayKey } from "@/lib/dates";
 import { createClient } from "@/lib/supabase/client";
 import { runMutation } from "@/lib/mutate";
+import { add, edit, remove } from "@/lib/offline/changes";
+import { keepChanges } from "@/lib/offline/outbox";
+import { isNetworkError, newClientId } from "@/lib/offline/queue";
 import type { Task } from "@/lib/queries";
 import { nextDueDate } from "@/lib/recurrence";
 import { toast } from "@/lib/toast";
@@ -47,7 +50,7 @@ export function normalizePatch(task: Pick<Task, "status">, patch: TaskPatch): Ta
 }
 
 /** Whether a change to a task also changes its Google Calendar event. */
-export function needsCalendarSync(task: Task, patch: TaskPatch) {
+export function needsCalendarSync(task: Pick<Task, "due_date" | "google_calendar_event_id">, patch: TaskPatch) {
   const touched = ["due_date", "status", "title", "estimated_minutes"].some((field) => field in patch);
   return touched && (Boolean(task.due_date) || Boolean(patch.due_date) || Boolean(task.google_calendar_event_id));
 }
@@ -95,40 +98,49 @@ function patchList(list: Task[] | undefined, id: string, patch: TaskPatch) {
   return (list ?? []).map((t) => (t.id === id ? { ...t, ...patch } : t));
 }
 
-/** Writes a change to one task, on screen first. Returns the changed task, or null if it wasn't saved. */
-async function saveTask(userId: string, task: Task, rawPatch: TaskPatch): Promise<Task | null> {
+interface Saved {
+  task: Task;
+  /** Kept on the device. The calendar and the next repeat follow when it is sent (sendChanges.ts). */
+  waits: boolean;
+}
+
+/** Writes a change to one task, on screen first. Null if it wasn't saved. */
+async function saveTask(userId: string, task: Task, rawPatch: TaskPatch): Promise<Saved | null> {
   const patch = normalizePatch(task, rawPatch);
   const res = await runMutation<Task[]>({
     key: taskKeys(userId, task.project_id),
     optimistic: (list) => patchList(list, task.id, patch),
     request: () => supabase.from("tasks").update(patch).eq("id", task.id).select("id"),
+    offline: [edit(userId, "tasks", task.id, patch)],
     // Moved to another project: that list needs the task too.
     revalidateKeys: patch.project_id ? taskKeys(userId, patch.project_id).slice(1) : [],
     errorMsg: "Couldn't update task",
   });
   if (!res.ok) return null;
   const saved = { ...task, ...patch } as Task;
-  if (needsCalendarSync(task, patch)) syncCalendar(saved);
-  return saved;
+  if (!res.waits && needsCalendarSync(task, patch)) syncCalendar(saved);
+  return { task: saved, waits: Boolean(res.waits) };
 }
 
 export async function updateTask(userId: string, task: Task, patch: TaskPatch) {
   const saved = await saveTask(userId, task, patch);
-  if (saved && saved.status === "done" && task.status !== "done") {
-    const next = await spawnNextOccurrence(userId, saved);
+  if (!saved) return null;
+  if (!saved.waits && saved.task.status === "done" && task.status !== "done") {
+    const next = await spawnNextOccurrence(userId, saved.task);
     if (next?.due_date) toast.info(`Next one: ${dayText(dueDay(next.due_date))}`);
   }
-  return saved;
+  return saved.task;
 }
 
 /** Marks a task done, with an Undo toast. Undo also removes the next repeat it created. */
 export async function finishTask(userId: string, task: Task): Promise<Task | null> {
   if (task.status === "done") return task;
-  const done = await saveTask(userId, task, { status: "done" });
-  if (!done) return null;
+  const saved = await saveTask(userId, task, { status: "done" });
+  if (!saved) return null;
+  const done = saved.task;
 
   // The toast doesn't wait for the next repeat to be made, but Undo does.
-  const next = spawnNextOccurrence(userId, done);
+  const next = saved.waits ? Promise.resolve(null) : spawnNextOccurrence(userId, done);
   const nextDue = task.recurrence_rule ? nextDueDate(task.recurrence_rule, task.due_date) : null;
   toast.undo(nextDue ? `Done. Next one: ${dayText(dueDay(nextDue))}` : "Done", async () => {
     const reopened = await saveTask(userId, done, { status: task.status, completed_at: task.completed_at ?? null });
@@ -144,9 +156,9 @@ export async function snoozeTask(userId: string, task: Task, untilISO: string): 
   const snoozed = await saveTask(userId, task, { snoozed_until: untilISO });
   if (!snoozed) return null;
   toast.undo(`Snoozed until ${momentText(new Date(untilISO))}`, () => {
-    void saveTask(userId, snoozed, { snoozed_until: task.snoozed_until ?? null });
+    void saveTask(userId, snoozed.task, { snoozed_until: task.snoozed_until ?? null });
   });
-  return snoozed;
+  return snoozed.task;
 }
 
 /** Changes when a task is due or planned, with an Undo toast showing `message`. */
@@ -162,9 +174,9 @@ export async function moveTask(
   if ("due_date" in patch) before.due_date = task.due_date;
   if ("scheduled_for" in patch) before.scheduled_for = task.scheduled_for ?? null;
   toast.undo(message, () => {
-    void saveTask(userId, moved, before);
+    void saveTask(userId, moved.task, before);
   });
-  return moved;
+  return moved.task;
 }
 
 /** "tomorrow" or "Mon, Jan 5". */
@@ -192,12 +204,17 @@ export async function spawnNextOccurrence(userId: string, task: Task): Promise<T
   if (!due) return null;
   const rootId = task.recurrence_parent_id ?? task.id;
 
-  const { data: existing } = await supabase
+  const { data: existing, error } = await supabase
     .from("tasks")
     .select("id, due_date")
     .eq("recurrence_parent_id", rootId)
     .neq("status", "done")
     .neq("id", task.id);
+  if (error && isNetworkError(error.message)) {
+    // The connection went away in between. Finishing it once more, later, makes the next one then.
+    await keepChanges([edit(userId, "tasks", task.id, { status: "done", completed_at: task.completed_at })]);
+    return null;
+  }
   if ((existing ?? []).some((t) => t.due_date && dueDayKey(t.due_date) === dueDayKey(due))) return null;
 
   return createTask(userId, {
@@ -218,21 +235,26 @@ export async function deleteTask(userId: string, task: Task) {
     key: taskKeys(userId, task.project_id),
     optimistic: (list) => (list ?? []).filter((t) => t.id !== task.id),
     request: () => supabase.from("tasks").delete().eq("id", task.id).select("id"),
+    offline: [remove(userId, "tasks", task.id)],
     errorMsg: "Couldn't delete task",
   });
-  if (res.ok) removeCalendarEvent(task);
+  if (res.ok && !res.waits) removeCalendarEvent(task);
   return res.ok;
 }
 
 export async function createTask(userId: string, fields: NewTask, opts: { successMsg?: string } = {}) {
-  const row = { status: "todo", ...normalizePatch({ status: "todo" }, fields), user_id: userId };
+  const row = { status: "todo", ...normalizePatch({ status: "todo" }, fields) };
+  // Made here, so sending it twice can't make two tasks.
+  const id = newClientId();
   const res = await runMutation<Task[], Task>({
-    request: () => supabase.from("tasks").insert(row).select("*").single(),
+    request: () => supabase.from("tasks").insert({ id, ...row, user_id: userId }).select("*").single(),
+    offline: [add(userId, "tasks", id, row)],
     revalidateKeys: taskKeys(userId, fields.project_id),
     successMsg: opts.successMsg,
     errorMsg: "Couldn't create task",
   });
   if (!res.ok) return null;
+  if (res.waits) return { due_date: null, project_id: null, ...row, id } as Task;
   const created = res.data as Task;
   if (created?.due_date) syncCalendar(created);
   return created;

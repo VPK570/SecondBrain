@@ -14,6 +14,8 @@ vi.mock("@/lib/dayActions", () => calls);
 vi.mock("@/lib/notes", () => calls);
 vi.mock("@/lib/calendarClient", () => calls);
 vi.mock("@/lib/offline/send", () => calls);
+const onlyHere = vi.hoisted(() => ({ ids: [] as string[] }));
+vi.mock("@/lib/offline/outbox", () => ({ isOnlyHere: (table: string, id: string) => table === "notes" && onlyHere.ids.includes(id) }));
 
 import { context, at, task } from "./fixtures";
 import { quietly } from "./quietly";
@@ -30,6 +32,7 @@ const undone = vi.fn();
 beforeEach(() => {
   Object.values(calls).forEach((fn) => fn.mockReset().mockResolvedValue(true));
   undone.mockReset();
+  onlyHere.ids = [];
   __resetToasts();
   calls.capture.mockResolvedValue({ result: "sent", undo: undone });
   vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
@@ -94,11 +97,16 @@ describe("saving", () => {
     expect(getToasts()).toHaveLength(0);
   });
 
-  it("doesn't even try a note while offline", async () => {
+  it("keeps a note a note while offline, and says that it waits", async () => {
     vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
-    await save(thing({ type: "note" }));
-    expect(calls.createNote).not.toHaveBeenCalled();
-    expect(calls.capture).toHaveBeenCalledTimes(1);
+    calls.createNote.mockResolvedValue({ id: "n1", title: "Buy milk", body: "" });
+    onlyHere.ids = ["n1"];
+    const done = await save(thing({ type: "note" }));
+    expect(calls.capture).not.toHaveBeenCalled();
+    expect(done).toMatchObject({ ok: true });
+    expect(done.lines.join()).toContain("syncs when you're back online");
+    done.undo!();
+    expect(calls.deleteNote).toHaveBeenCalledWith("u", expect.objectContaining({ id: "n1" }));
   });
 
   it("makes a task when the calendar can't be reached", async () => {

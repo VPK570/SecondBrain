@@ -4,10 +4,11 @@ import { mutate } from "swr";
 import { createClient } from "@/lib/supabase/client";
 import { runMutation } from "@/lib/mutate";
 import { deleteTask, normalizePatch, syncCalendar, taskKeys } from "@/lib/taskActions";
-import { toast } from "@/lib/toast";
 import { blobToBase64, requestAiParse } from "@/lib/ai/client";
 import { applyAiResult } from "@/lib/ai/apply";
 import type { Task } from "@/lib/queries";
+import { add, remove } from "./changes";
+import { keepChanges } from "./outbox";
 import { idbStorage, queueAvailable } from "./storage";
 import { isNetworkError, toQueued, type NewCapture, type QueuedCapture, type SendOutcome } from "./queue";
 
@@ -30,14 +31,26 @@ function outcomeOf(error: PgError | null): SendOutcome {
 type QueuedTask = Extract<QueuedCapture, { kind: "task" }>;
 type QueuedText = Extract<QueuedCapture, { kind: "task" | "inbox" }>;
 
+const taskRow = (item: QueuedTask) => ({
+  status: "todo",
+  ...normalizePatch({ status: "todo" }, item.fields),
+  client_id: item.clientId,
+});
+
+const inboxRow = (item: Extract<QueuedCapture, { kind: "inbox" }>) => ({
+  client_id: item.clientId,
+  body: item.body,
+  source: item.source,
+  state: "inbox",
+  suggested_type: item.suggestedType,
+});
+
 async function sendTask(item: QueuedTask): Promise<{ outcome: SendOutcome; task?: Task }> {
-  const row = {
-    status: "todo",
-    ...normalizePatch({ status: "todo" }, item.fields),
-    user_id: item.userId,
-    client_id: item.clientId,
-  };
-  const { data, error } = await supabase.from("tasks").insert(row).select("*").maybeSingle();
+  const { data, error } = await supabase
+    .from("tasks")
+    .insert({ id: item.clientId, ...taskRow(item), user_id: item.userId })
+    .select("*")
+    .maybeSingle();
   if (!error && !data) return { outcome: "error" }; // silent RLS block
   const outcome = outcomeOf(error);
   if (outcome === "ok") {
@@ -50,14 +63,7 @@ async function sendTask(item: QueuedTask): Promise<{ outcome: SendOutcome; task?
 async function sendInbox(item: Extract<QueuedCapture, { kind: "inbox" }>): Promise<SendOutcome> {
   const { data, error } = await supabase
     .from("inbox_items")
-    .insert({
-      user_id: item.userId,
-      client_id: item.clientId,
-      body: item.body,
-      source: item.source,
-      state: "inbox",
-      suggested_type: item.suggestedType,
-    })
+    .insert({ id: item.clientId, ...inboxRow(item), user_id: item.userId })
     .select("id");
   if (!error && !data?.length) return "error";
   const outcome = outcomeOf(error);
@@ -115,8 +121,8 @@ export interface Captured {
 
 /**
  * Save a typed capture now if possible; if the device is offline or the
- * request can't reach the server, keep it in the offline queue instead.
- * The same client_id is reused, so a request that did land is not duplicated.
+ * request can't reach the server, it waits on the device and shows in the lists.
+ * The same id is reused, so a request that did land is not duplicated.
  */
 export async function capture(input: TextCapture): Promise<Captured> {
   const item = toQueued(input) as QueuedText;
@@ -134,28 +140,23 @@ export async function capture(input: TextCapture): Promise<Captured> {
     if (outcome === "ok") return { result: "sent", task, undo };
     if (outcome === "error") return { result: "failed", undo };
   }
-  if (!queueAvailable()) return { result: "failed", undo };
-  await idbStorage.put(item);
-  return { result: "queued", undo };
+  const { userId, clientId } = item;
+  const row = item.kind === "task" ? add(userId, "tasks", clientId, taskRow(item)) : add(userId, "inbox_items", clientId, inboxRow(item));
+  return { result: (await keepChanges([row])) ? "queued" : "failed", undo };
 }
 
 export const captureOrQueue = async (input: TextCapture): Promise<CaptureResult> => (await capture(input)).result;
 
-/** It may still wait on this device, or have been sent since. */
+/** Works wherever it is by then: a deletion waits on the device too, behind what it deletes. */
 async function takeBack(item: QueuedText): Promise<boolean> {
   const { clientId, userId } = item;
-  if (queueAvailable() && (await idbStorage.all()).some((waiting) => waiting.clientId === clientId)) {
-    await idbStorage.remove(clientId);
-    return true;
-  }
   if (item.kind === "task") {
-    const { data } = await supabase.from("tasks").select("*").eq("client_id", clientId).maybeSingle();
-    if (data) return deleteTask(userId, data as Task);
-    toast.error("Couldn't undo that. The task is still in your list.");
-    return false;
+    const { title, due_date, project_id } = item.fields;
+    return deleteTask(userId, { id: clientId, title, due_date, project_id, status: "todo" });
   }
   const res = await runMutation({
-    request: () => supabase.from("inbox_items").delete().eq("client_id", clientId).select("id"),
+    request: () => supabase.from("inbox_items").delete().eq("id", clientId).select("id"),
+    offline: [remove(userId, "inbox_items", clientId)],
     revalidateKeys: [`inbox_items:${userId}`],
     errorMsg: "Couldn't undo that",
   });

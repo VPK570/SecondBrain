@@ -3,6 +3,8 @@
 import { createClient } from "@/lib/supabase/client";
 import { runMutation } from "@/lib/mutate";
 import type { Habit, HabitLog } from "@/lib/habitQueries";
+import { add, checkInId, edit, remove } from "@/lib/offline/changes";
+import { newClientId } from "@/lib/offline/queue";
 
 const supabase = createClient();
 
@@ -37,6 +39,7 @@ export async function setHabitCount(
         inOrder(`${habit.id}:${date}`, () =>
           supabase.from("habit_logs").delete().eq("habit_id", habit.id).eq("logged_date", date).select("id")
         ),
+      offline: [remove(userId, "habit_logs", checkInId(habit.id, date))],
       errorMsg: "Couldn't update habit",
     });
     return res.ok;
@@ -60,6 +63,7 @@ export async function setHabitCount(
           .upsert({ habit_id: habit.id, user_id: userId, logged_date: date, count }, { onConflict: "habit_id,logged_date" })
           .select("id")
       ),
+    offline: [add(userId, "habit_logs", checkInId(habit.id, date), { habit_id: habit.id, logged_date: date, count })],
     errorMsg: "Couldn't update habit",
   });
   return res.ok;
@@ -74,8 +78,10 @@ export function toggleHabitForDay(userId: string, habit: Habit, date: string, ex
 export type HabitFields = Pick<Habit, "name" | "frequency" | "target_count">;
 
 export async function createHabit(userId: string, fields: HabitFields): Promise<boolean> {
+  const id = newClientId();
   const res = await runMutation({
-    request: () => supabase.from("habits").insert({ ...fields, user_id: userId }).select("id"),
+    request: () => supabase.from("habits").insert({ id, ...fields, user_id: userId }).select("id"),
+    offline: [add(userId, "habits", id, fields)],
     revalidateKeys: [`habits:${userId}`],
     errorMsg: "Couldn't add habit",
   });
@@ -92,6 +98,7 @@ export async function updateHabit(
     key: `habits:${userId}`,
     optimistic: (list) => (list ?? []).map((row) => (row.id === habit.id ? { ...row, ...patch } : row)),
     request: () => supabase.from("habits").update(patch).eq("id", habit.id).select("id"),
+    offline: [edit(userId, "habits", habit.id, patch)],
     errorMsg: "Couldn't save habit",
   });
   return res.ok;
@@ -103,6 +110,7 @@ export async function deleteHabit(userId: string, habit: Pick<Habit, "id">): Pro
     key: `habits:${userId}`,
     optimistic: (list) => (list ?? []).filter((row) => row.id !== habit.id),
     request: () => supabase.from("habits").delete().eq("id", habit.id).select("id"),
+    offline: [remove(userId, "habits", habit.id)],
     revalidateKeys: [`habitLogs:${userId}`],
     errorMsg: "Couldn't delete habit",
   });

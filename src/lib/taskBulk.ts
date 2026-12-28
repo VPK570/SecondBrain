@@ -3,6 +3,7 @@
 // Changing several tasks at once, with one message and one Undo for all of them.
 
 import { runMutation, type DbResult } from "@/lib/mutate";
+import { edit, remove } from "@/lib/offline/changes";
 import type { Task } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/client";
 import {
@@ -51,8 +52,8 @@ async function inParts(ids: string[], request: (part: string[]) => PromiseLike<D
   return { data: rows, error: null };
 }
 
-/** Writes the changes, on screen first. Returns the changed tasks, or null when it didn't work. */
-async function saveMany(userId: string, changes: Change[]): Promise<Task[] | null> {
+/** Writes the changes, on screen first. Null when it didn't work. `waits`: kept on the device until there is a connection. */
+async function saveMany(userId: string, changes: Change[]): Promise<{ tasks: Task[]; waits: boolean } | null> {
   const byId: Record<string, TaskPatch> = {};
   const groups: Record<string, string[]> = {};
   changes.forEach(({ task, patch }) => {
@@ -77,15 +78,18 @@ async function saveMany(userId: string, changes: Change[]): Promise<Task[] | nul
       }
       return { data: rows, error: null };
     },
+    offline: changes.map(({ task, patch }) => edit(userId, "tasks", task.id, patch)),
     revalidateKeys: keysOf(userId, changes.map(({ patch }) => patch.project_id)),
     errorMsg: `Couldn't change ${countText(changes.length)}`,
   });
   if (!res.ok) return null;
-  return changes.map(({ task, patch }) => {
+  const waits = Boolean(res.waits);
+  const tasks = changes.map(({ task, patch }) => {
     const saved = { ...task, ...patch } as Task;
-    if (needsCalendarSync(task, patch)) syncCalendar(saved);
+    if (!waits && needsCalendarSync(task, patch)) syncCalendar(saved);
     return saved;
   });
+  return { tasks, waits };
 }
 
 /** Finishes the ones that are still open. */
@@ -93,14 +97,16 @@ export async function finishTasks(userId: string, tasks: Task[]): Promise<boolea
   const open = tasks.filter((task) => task.status !== "done");
   if (!open.length) return true;
   const now = new Date().toISOString();
-  const done = await saveMany(
+  const saved = await saveMany(
     userId,
     open.map((task) => ({ task, patch: { status: "done", completed_at: now } }))
   );
-  if (!done) return false;
+  if (!saved) return false;
+  const done = saved.tasks;
 
   const nextOnes = (async () => {
     const made: Task[] = [];
+    if (saved.waits) return made;
     for (const task of done) {
       const next = await spawnNextOccurrence(userId, task);
       if (next) made.push(next);
@@ -137,7 +143,7 @@ export async function moveTasks(
         if ("scheduled_for" in patch) before.scheduled_for = task.scheduled_for ?? null;
         if ("due_date" in patch) before.due_date = task.due_date;
         if ("project_id" in patch) before.project_id = task.project_id;
-        return { task: moved[i], patch: before };
+        return { task: moved.tasks[i], patch: before };
       })
     );
   });
@@ -150,9 +156,10 @@ export async function deleteTasks(userId: string, tasks: Task[]): Promise<boolea
     key: keysOf(userId, tasks.map((task) => task.project_id)),
     optimistic: (list) => (list ?? []).filter((task) => ids.indexOf(task.id) === -1),
     request: () => inParts(ids, (part) => supabase.from("tasks").delete().in("id", part).select("id")),
+    offline: ids.map((id) => remove(userId, "tasks", id)),
     successMsg: `${countText(tasks.length)} deleted`,
     errorMsg: `Couldn't delete ${countText(tasks.length)}`,
   });
-  if (res.ok) tasks.forEach(removeCalendarEvent);
+  if (res.ok && !res.waits) tasks.forEach(removeCalendarEvent);
   return res.ok;
 }

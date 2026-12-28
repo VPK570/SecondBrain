@@ -1,6 +1,8 @@
 "use client";
 
 import { runMutation } from "@/lib/mutate";
+import { add, edit } from "@/lib/offline/changes";
+import { newClientId } from "@/lib/offline/queue";
 import type { Project } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/client";
 
@@ -22,12 +24,15 @@ export const statusLabel = (project: Pick<Project, "status">) =>
   PROJECT_STATUS.find((option) => option.value === statusOf(project))?.label ?? "Active";
 
 export async function createProject(userId: string, title: string): Promise<Project | null> {
+  const id = newClientId();
   const res = await runMutation<Project[], Project>({
-    request: () => supabase.from("projects").insert({ title, user_id: userId }).select().single(),
+    request: () => supabase.from("projects").insert({ id, title, user_id: userId }).select().single(),
+    offline: [add(userId, "projects", id, { title })],
     revalidateKeys: [keyOf(userId)],
     errorMsg: "Couldn't create project",
   });
-  return res.ok ? res.data : null;
+  if (!res.ok) return null;
+  return res.waits ? { id, title } : res.data;
 }
 
 export async function updateProject(
@@ -39,6 +44,7 @@ export async function updateProject(
     key: keyOf(userId),
     optimistic: (list) => (list ?? []).map((row) => (row.id === project.id ? { ...row, ...patch } : row)),
     request: () => supabase.from("projects").update(patch).eq("id", project.id).select("id"),
+    offline: [edit(userId, "projects", project.id, patch)],
     // Task rows show the project's name.
     revalidateKeys: "title" in patch ? [`tasks:${userId}`] : [],
     errorMsg: "notes" in patch ? "Couldn't save the project's notes" : "Couldn't save project",

@@ -3,6 +3,7 @@
 import { loadPages } from "@/lib/rows";
 import { runMutation } from "@/lib/mutate";
 import { splitNote, TITLE_MAX } from "@/lib/noteText";
+import { add, edit, remove } from "@/lib/offline/changes";
 import { newClientId } from "@/lib/offline/queue";
 import type { InboxItem } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/client";
@@ -72,9 +73,11 @@ export async function createNote(
         .from("notes")
         .insert({ id: note.id, user_id: userId, ...text, pinned: note.pinned })
         .select(NOTE_SELECT),
+    offline: [add(userId, "notes", note.id, { ...text, pinned: note.pinned })],
     errorMsg: "Couldn't save the note",
   });
-  return res.ok && res.data ? res.data[0] : null;
+  if (!res.ok) return null;
+  return res.waits ? note : (res.data?.[0] ?? null);
 }
 
 /**
@@ -89,9 +92,11 @@ export async function updateNote(userId: string, note: Note, patch: NotePatch): 
     key: notesKey(userId),
     optimistic: (list) => (list ?? []).map((n) => (n.id === note.id ? { ...n, ...patch, ...now } : n)),
     request: () => supabase.from("notes").update(patch).eq("id", note.id).select(NOTE_SELECT),
+    offline: [edit(userId, "notes", note.id, patch)],
     errorMsg: "Couldn't change the note",
   });
-  return res.ok && res.data ? res.data[0] : null;
+  if (!res.ok) return null;
+  return res.waits ? { ...note, ...patch, ...now } : (res.data?.[0] ?? null);
 }
 
 /** Ask first. This can't be undone. */
@@ -100,6 +105,7 @@ export async function deleteNote(userId: string, note: Pick<Note, "id">): Promis
     key: notesKey(userId),
     optimistic: (list) => (list ?? []).filter((n) => n.id !== note.id),
     request: () => supabase.from("notes").delete().eq("id", note.id).select("id"),
+    offline: [remove(userId, "notes", note.id)],
     errorMsg: "Couldn't delete the note",
   });
   return res.ok;
@@ -110,12 +116,14 @@ export async function createNoteFromInbox(
   userId: string,
   item: Pick<InboxItem, "id" | "body">
 ): Promise<Pick<Note, "id"> | null> {
+  const id = newClientId();
+  const text = splitNote(item.body);
   const res = await runMutation<Note[], { id: string }[]>({
     request: async () => {
       const made = await supabase
         .from("notes")
         .upsert(
-          { user_id: userId, ...splitNote(item.body), source_inbox_id: item.id },
+          { id, user_id: userId, ...text, source_inbox_id: item.id },
           { onConflict: "source_inbox_id", ignoreDuplicates: true }
         )
         .select("id");
@@ -123,8 +131,10 @@ export async function createNoteFromInbox(
       // An earlier try got through after all.
       return supabase.from("notes").select("id").eq("source_inbox_id", item.id);
     },
+    offline: [add(userId, "notes", id, { ...text, source_inbox_id: item.id })],
     revalidateKeys: [notesKey(userId)],
     errorMsg: "Couldn't keep it as a note",
   });
-  return res.ok && res.data ? res.data[0] : null;
+  if (!res.ok) return null;
+  return res.waits ? { id } : (res.data?.[0] ?? null);
 }

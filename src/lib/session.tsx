@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { clearUserCaches } from "@/components/shared/SwCleanup";
 import { clearPhone } from "@/lib/native";
+import { loadChanges, waitingChanges } from "@/lib/offline/outbox";
 import { clearSavedRows, loadSavedRows } from "@/lib/savedRows";
 import {
   CHECKING,
@@ -80,12 +81,15 @@ function watchSession() {
 
 const UserContext = createContext<SessionUser | null>(null);
 
-/** Whether the lists saved for this user are in memory, so the first thing on screen isn't an empty list. */
+/**
+ * Whether what is saved on the device is in memory: the user's lists, and the
+ * changes that wait to be sent. Otherwise the first thing on screen is an empty list.
+ */
 function useSavedRowsLoaded(userId: string | undefined): boolean {
   const [loadedFor, setLoadedFor] = useState<string>();
   useEffect(() => {
     let isWanted = true;
-    if (userId) void loadSavedRows(userId).then(() => isWanted && setLoadedFor(userId));
+    if (userId) void Promise.all([loadSavedRows(userId), loadChanges()]).then(() => isWanted && setLoadedFor(userId));
     return () => {
       isWanted = false;
     };
@@ -137,8 +141,17 @@ function dropAuthCookies() {
   });
 }
 
+/** Last chance for changes that still wait. What can't be sent stays on the device for the next time this user signs in. */
+async function sendWhatWaits() {
+  const userId = getState().user?.id;
+  if (!userId || navigator.onLine === false || !waitingChanges().some((change) => change.userId === userId)) return;
+  const sending = import("@/lib/offline/sendChanges").then(({ sendChanges }) => sendChanges(userId));
+  await Promise.race([sending.catch(() => 0), new Promise((resolve) => setTimeout(resolve, SIGN_OUT_WAIT_MS))]);
+}
+
 /** Clears everything saved on this device for the user, then opens /login. */
 export async function signOut(): Promise<void> {
+  await sendWhatWaits();
   signingOut = true;
   try {
     await Promise.race([

@@ -14,7 +14,16 @@ vi.mock("@/lib/supabase/client", () => ({
   }),
 }));
 
+const outbox = vi.hoisted(() => ({ waiting: [] as unknown[], answered: vi.fn() }));
+vi.mock("@/lib/offline/outbox", () => ({
+  databaseAnswered: outbox.answered,
+  useWaitingChanges: () => outbox.waiting,
+  mustWait: () => false,
+  keepChanges: async () => false,
+}));
+
 import { runMutation } from "./mutate";
+import { add, edit } from "./offline/changes";
 import { fetchRows, loadPages, rowsView, useRows, type LoadResult, type RowsState } from "./rows";
 import { clearSavedRows, readSavedRows, writeSavedRows } from "./savedRows";
 
@@ -32,6 +41,8 @@ beforeEach(() => {
   clearSavedRows();
   auth.session = { user: { id: "u1" } };
   auth.error = null;
+  outbox.waiting = [];
+  outbox.answered.mockClear();
 });
 
 describe("fetchRows", () => {
@@ -47,6 +58,13 @@ describe("fetchRows", () => {
       migration: "011_recurrence.sql",
     });
     expect(readSavedRows("k")).toEqual([{ id: "old" }]);
+  });
+
+  it("tells what waits that the database answered, but not after an error", async () => {
+    await expect(fetchRows("k", async () => ({ data: null, error: { message: "Failed to fetch" } }))).rejects.toMatchObject({ kind: "offline" });
+    expect(outbox.answered).not.toHaveBeenCalled();
+    await fetchRows("k", async () => ok("1"));
+    expect(outbox.answered).toHaveBeenCalledTimes(1);
   });
 
   it("treats no data without an error as a failure", async () => {
@@ -159,6 +177,34 @@ describe("useRows", () => {
     expect(ids()).toEqual(["fresh"]);
   });
 
+  it("shows changes that wait for a connection in saved and fresh rows, and never saves them", async () => {
+    outbox.waiting = [
+      { ...add("u9", "tasks", "new", { title: "Milk" }), id: "c1", at: 1 },
+      { ...edit("u9", "tasks", "1", { title: "Changed" }), id: "c2", at: 2 },
+    ];
+    writeSavedRows("tasks:u9", [{ id: "1", title: "Saved" }]);
+    let answer: (r: LoadResult<Row>) => void = () => {};
+    await show("tasks:u9", () => new Promise((resolve) => (answer = resolve)));
+    expect(latest.rows).toMatchObject([{ id: "new", title: "Milk" }, { id: "1", title: "Changed" }]);
+    await act(async () => answer({ data: [{ id: "1" }, { id: "2" }], error: null }));
+    expect(ids()).toEqual(["new", "1", "2"]);
+    expect(readSavedRows("tasks:u9")).toEqual([{ id: "1" }, { id: "2" }]);
+    // Sent: what is loaded counts again.
+    outbox.waiting = [];
+    await show("tasks:u9", async () => ok("1", "2"));
+    expect(ids()).toEqual(["1", "2"]);
+  });
+
+  it("finds the tasks of a project that was never opened in the list of all tasks", async () => {
+    const unreachable = async () => ({ data: null, error: { message: "Failed to fetch" } });
+    writeSavedRows("tasks:u8", [{ id: "1", project_id: "p" }, { id: "2", project_id: null }]);
+    await show("projectTasks:u8:p", unreachable);
+    expect(latest).toMatchObject({ status: "ready", stale: true });
+    expect(ids()).toEqual(["1"]);
+    await show("projectTasks:u8:new", unreachable);
+    expect(latest).toMatchObject({ status: "ready", rows: [] });
+  });
+
   it("reports an error, not an empty list, when nothing is saved", async () => {
     await show("tasks:none", async () => ({ data: null, error: MISSING }));
     expect(latest).toMatchObject({ status: "error", rows: [] });
@@ -191,6 +237,30 @@ describe("useRows", () => {
       await done;
     });
     expect(ids()).toEqual(["2"]);
+  });
+
+  it("ignores a load that started after a change and answers before it is saved", async () => {
+    await show("tasks:race", async () => ok("1"));
+    let save: (r: { data: Row[]; error: null }) => void = () => {};
+    let done: Promise<unknown> = Promise.resolve();
+    await act(async () => {
+      done = runMutation<Row[], Row[]>({
+        key: "tasks:race",
+        optimistic: (list) => [{ id: "new" }].concat(list ?? []),
+        request: () => new Promise((resolve) => (save = resolve)),
+      });
+    });
+    expect(ids()).toEqual(["new", "1"]);
+    // The database doesn't have the new row yet.
+    await act(async () => latest.retry());
+    expect(ids()).toEqual(["new", "1"]);
+    await show("tasks:race", async () => ok("new", "1", "2"));
+    await act(async () => {
+      save({ data: [{ id: "new" }], error: null });
+      await done;
+    });
+    // Once it is saved, the list loads again.
+    expect(ids()).toEqual(["new", "1", "2"]);
   });
 
   it("puts the saved list back when that change is refused", async () => {

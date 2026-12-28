@@ -1,5 +1,8 @@
 import { mutate as swrMutate } from "swr";
 import { describeDbError, type DbError } from "@/lib/dbError";
+import type { NewChange } from "@/lib/offline/changes";
+import { keepChanges, mustWait } from "@/lib/offline/outbox";
+import { isNetworkError } from "@/lib/offline/queue";
 import { readSavedRows } from "@/lib/savedRows";
 import { explainDbError } from "@/lib/sessionProblem";
 import { toast } from "@/lib/toast";
@@ -24,6 +27,12 @@ export interface MutationOptions<T, D> {
   /** The Supabase call. End inserts/updates with `.select()` so RLS blocks are detectable. */
   request: () => PromiseLike<DbResult<D>>;
   /**
+   * The same change as rows, to keep on the device when there is no connection.
+   * The lists show it at once, and sendChanges.ts sends it later. Without this,
+   * the change fails offline. Never pass it for anything but our own tables.
+   */
+  offline?: NewChange[];
+  /**
    * When true (default), a null result or an empty array counts as failure.
    * Supabase returns no error when RLS filters out an update/insert, only
    * empty data, so this is how silent blocks are caught. Pass false for
@@ -37,7 +46,9 @@ export interface MutationOptions<T, D> {
   toastOnError?: boolean;
 }
 
-export type MutationResult<D> = { ok: true; data: D | null } | { ok: false; error: string };
+export type MutationResult<D> =
+  /** `waits`: kept on the device, so there is no answer yet. What comes after such a change is done when it is sent. */
+  { ok: true; data: D | null; waits?: true } | { ok: false; error: string; waits?: undefined };
 
 export const SILENT_BLOCK_MESSAGE =
   "The change was not saved (no rows returned). You may be signed out or lack permission.";
@@ -48,8 +59,20 @@ export function isEmptyResult(data: unknown) {
 
 const NOTHING_SHOWN = new Error("no list to update yet");
 
-/** Changes one cached list now. Returns how to put it back. */
-async function applyNow<T>(key: string, optimistic: (current: T | undefined) => T) {
+interface Applied {
+  /** Lets the list load again. Call it as soon as the request has ended. */
+  release: () => Promise<unknown>;
+  putBack: () => Promise<unknown>;
+}
+
+const NOT_APPLIED: Applied = { release: async () => {}, putBack: async () => {} };
+
+/**
+ * Changes one cached list now. Until it is released, SWR ignores what loads of
+ * that list answer: they may have read it before the change was saved, and
+ * would take the change off the screen for a moment.
+ */
+async function applyNow<T>(key: string, optimistic: (current: T | undefined) => T): Promise<Applied> {
   let before: T | undefined;
   try {
     await swrMutate<T>(
@@ -65,10 +88,17 @@ async function applyNow<T>(key: string, optimistic: (current: T | undefined) => 
     );
   } catch (e) {
     if (e !== NOTHING_SHOWN) throw e;
-    return async () => {};
+    return NOT_APPLIED;
   }
-  return async () => {
-    await swrMutate<T>(key, before, { revalidate: false });
+  let end = () => {};
+  const saving = new Promise<undefined>((resolve) => (end = () => resolve(undefined)));
+  const held = swrMutate(key, saving, { populateCache: false, revalidate: false });
+  return {
+    release: () => {
+      end();
+      return held;
+    },
+    putBack: () => swrMutate<T>(key, before, { revalidate: false }),
   };
 }
 
@@ -80,28 +110,47 @@ export async function runMutation<T = unknown, D = unknown>(
     revalidateKeys = [],
     optimistic,
     request,
+    offline = [],
     expectData = true,
     successMsg,
     errorMsg = "Couldn't save",
     toastOnError = true,
   } = opts;
 
+  const keep = async (): Promise<MutationResult<D> | null> => {
+    if (!offline.length || !(await keepChanges(offline))) return null;
+    if (successMsg) toast.success(successMsg);
+    return { ok: true, data: null, waits: true };
+  };
+  // Also when something earlier for the same row still waits, so they arrive in order.
+  if (navigator.onLine === false || mustWait(offline)) {
+    const kept = await keep();
+    if (kept) return kept;
+  }
+
   const keys = !key ? [] : Array.isArray(key) ? key : [key];
-  const undo = optimistic ? await Promise.all(keys.map((k) => applyNow(k, optimistic))) : [];
+  const applied = optimistic ? await Promise.all(keys.map((k) => applyNow(k, optimistic))) : [];
 
   let failure: string | null = null;
+  let unreachable = false;
   let data: D | null = null;
   try {
     const res = await request();
+    unreachable = Boolean(res.error && isNetworkError(res.error.message));
     if (res.error) failure = describeDbError(res.error, await explainDbError(res.error));
     else if (expectData && isEmptyResult(res.data)) failure = SILENT_BLOCK_MESSAGE;
     else data = res.data;
   } catch (e) {
     failure = describeDbError(e);
+    unreachable = isNetworkError((e as Error)?.message);
   }
+  await Promise.all(applied.map(({ release }) => release()));
 
   if (failure !== null) {
-    await Promise.all(undo.map((putBack) => putBack()));
+    // Shown as a waiting change first, so taking it out of the loaded list can't be seen.
+    const kept = unreachable ? await keep() : null;
+    await Promise.all(applied.map(({ putBack }) => putBack()));
+    if (kept) return kept;
     if (toastOnError) toast.error(`${errorMsg}: ${failure}`);
     keys.forEach((k) => void swrMutate(k));
     return { ok: false, error: failure };

@@ -1,5 +1,7 @@
-// Offline capture queue: captures made without a connection wait in
-// IndexedDB and are sent oldest-first when the app is back online.
+// Offline capture queue: voice clips made without a connection wait in
+// IndexedDB and are sent oldest-first when the app is back online. Tasks and
+// inbox items wait with all other changes (outbox.ts). The ones an older
+// version put in this queue are still sent.
 import type { AiParseResponse } from "@/lib/ai/client";
 
 interface QueuedBase {

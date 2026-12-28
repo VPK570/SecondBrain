@@ -21,8 +21,8 @@ vi.mock("@/lib/supabase/client", () => ({
 const cache = vi.hoisted(() => ({}) as Record<string, unknown>);
 vi.mock("swr", () => ({
   default: vi.fn(),
-  mutate: vi.fn(async (key: string, value?: unknown) => {
-    if (value === undefined) return;
+  mutate: vi.fn(async (key: string, value?: unknown, opts?: { populateCache?: boolean }) => {
+    if (value === undefined || opts?.populateCache === false) return;
     cache[key] = typeof value === "function" ? (value as (c: unknown) => unknown)(cache[key]) : value;
   }),
 }));

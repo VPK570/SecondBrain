@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { daysAgo } from "@/lib/dates";
 import { runMutation, type DbResult } from "@/lib/mutate";
+import { add, edit } from "@/lib/offline/changes";
 import { newClientId } from "@/lib/offline/queue";
 import { HISTORY_DAYS } from "@/lib/queries";
 import { loadPages } from "@/lib/rows";
@@ -112,6 +113,36 @@ async function replaceRunning(userId: string, next: FocusSession, now: Date): Pr
   }
 }
 
+/**
+ * Saves a timer that was started without a connection and still runs. Whichever
+ * timer was started last goes on. The other one ended when that one started.
+ */
+export async function sendTimer(userId: string, mine: Omit<FocusSession, "ended_at">): Promise<Sessions> {
+  const startedAt = new Date(mine.started_at);
+  for (let attempt = 1; ; attempt++) {
+    const found: Sessions = await supabase
+      .from("focus_sessions")
+      .select(SELECT)
+      .eq("user_id", userId)
+      .is("ended_at", null);
+    if (found.error) return found;
+    const other = found.data?.[0];
+    if (other?.id === mine.id) return found;
+    const isLast = !other || new Date(other.started_at) <= startedAt;
+    if (other && isLast) {
+      const ended = await endSession(other.id, focusEnd(other.started_at, startedAt).endedAt);
+      if (ended.error) return ended;
+    }
+    const ended_at = isLast ? null : focusEnd(mine.started_at, new Date(other.started_at)).endedAt;
+    const saved: Sessions = await supabase
+      .from("focus_sessions")
+      .upsert({ ...mine, ended_at, user_id: userId }, { onConflict: "id" })
+      .select(SELECT);
+    if (saved.error?.code === "23505" && attempt < 3) continue;
+    return saved;
+  }
+}
+
 /** Starts the timer for a task, and stops the one that is running. */
 export async function startFocus(userId: string, task: { id: string; title: string }): Promise<FocusSession | null> {
   const now = new Date();
@@ -139,9 +170,11 @@ export async function startFocus(userId: string, task: { id: string; title: stri
         forgot = result.forgot;
         return result;
       }),
+    offline: [add(userId, "focus_sessions", next.id, { task_id: next.task_id, title: next.title, started_at: next.started_at })],
     errorMsg: "Couldn't start the timer",
   });
   if (!res.ok) return null;
+  if (res.waits) return next;
   if (forgot) sayForgotten(forgot);
   return res.data?.[0] ?? null;
 }
@@ -166,10 +199,11 @@ async function stop(userId: string, session: FocusSession, toastOnError: boolean
         const already: Sessions = await supabase.from("focus_sessions").select(SELECT).eq("id", session.id);
         return already;
       }),
+    offline: [{ ...edit(userId, "focus_sessions", session.id, { ended_at: endedAt }), onlyRunning: true }],
     errorMsg: "Couldn't stop the timer",
     toastOnError,
   });
-  if (res.ok && stoppedHere && forgotten) sayForgotten(session.title);
+  if (res.ok && (stoppedHere || res.waits) && forgotten) sayForgotten(session.title);
   return res.ok;
 }
 

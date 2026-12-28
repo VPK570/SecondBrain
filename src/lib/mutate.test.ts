@@ -5,7 +5,9 @@ const cache = new Map<string, unknown>();
 const revalidated: string[] = [];
 
 vi.mock("swr", () => ({
-  mutate: vi.fn(async (key: string, value?: unknown, opts?: { revalidate?: boolean }) => {
+  mutate: vi.fn(async (key: string, value?: unknown, opts?: { revalidate?: boolean; populateCache?: boolean }) => {
+    // Only keeps loads out until the request has ended. rows.test.tsx checks that with the real SWR.
+    if (opts?.populateCache === false) return void (await value);
     if (value === undefined && opts === undefined) {
       revalidated.push(key);
       return cache.get(key);
@@ -16,6 +18,13 @@ vi.mock("swr", () => ({
   }),
 }));
 
+const outbox = vi.hoisted(() => ({ kept: [] as unknown[], works: true, busy: false }));
+vi.mock("@/lib/offline/outbox", () => ({
+  mustWait: (changes: unknown[]) => outbox.busy && changes.length > 0,
+  keepChanges: async (changes: unknown[]) => (outbox.works && outbox.kept.push(...changes), outbox.works),
+}));
+
+import { edit } from "@/lib/offline/changes";
 import { runMutation, SILENT_BLOCK_MESSAGE, isEmptyResult } from "./mutate";
 import { clearSavedRows, writeSavedRows } from "./savedRows";
 import { getToasts, __resetToasts } from "./toast";
@@ -30,6 +39,10 @@ beforeEach(() => {
   revalidated.length = 0;
   clearSavedRows();
   __resetToasts();
+  outbox.kept = [];
+  outbox.works = true;
+  outbox.busy = false;
+  vi.restoreAllMocks();
 });
 
 describe("runMutation", () => {
@@ -163,5 +176,52 @@ describe("isEmptyResult", () => {
     expect(isEmptyResult([])).toBe(true);
     expect(isEmptyResult([1])).toBe(false);
     expect(isEmptyResult({})).toBe(false);
+  });
+});
+
+describe("without a connection", () => {
+  const change = edit("u", "tasks", "1", { title: "b" });
+  const original = [{ id: "1", title: "a" }];
+  const save = (request: () => Promise<{ data: Item[] | null; error: { message: string } | null }>, offline = [change]) =>
+    runMutation<Item[], Item[]>({ key: "tasks:u", optimistic: () => [{ id: "1", title: "b" }], request, offline, successMsg: "Saved" });
+  const works = async () => ({ data: [{ id: "1", title: "b" }], error: null });
+  const unreachable = async () => ({ data: null, error: { message: "TypeError: Failed to fetch" } });
+
+  beforeEach(() => void cache.set("tasks:u", original));
+
+  it("keeps the change instead of asking the server, and says it worked", async () => {
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    const request = vi.fn(works);
+    expect(await save(request)).toEqual({ ok: true, data: null, waits: true });
+    expect(request).not.toHaveBeenCalled();
+    expect(outbox.kept).toEqual([change]);
+    // The list as it was loaded stays as it is: useRows puts the change in.
+    expect(cache.get("tasks:u")).toBe(original);
+    expect(getToasts().map(({ message }) => message)).toEqual(["Saved"]);
+  });
+
+  it("keeps it when the server turns out to be out of reach, or the request breaks off", async () => {
+    expect(await save(unreachable)).toMatchObject({ ok: true, waits: true });
+    expect(await save(async () => Promise.reject(new TypeError("Load failed")))).toMatchObject({ ok: true, waits: true });
+    expect(outbox.kept).toHaveLength(2);
+    expect(cache.get("tasks:u")).toBe(original);
+  });
+
+  it("waits behind an earlier change of the same row, also with a connection", async () => {
+    outbox.busy = true;
+    expect(await save(works)).toMatchObject({ waits: true });
+  });
+
+  it("fails as before when the device can't keep it, or it can't wait", async () => {
+    expect(await save(unreachable, [])).toMatchObject({ ok: false });
+    outbox.works = false;
+    expect(await save(unreachable)).toMatchObject({ ok: false });
+    expect(cache.get("tasks:u")).toBe(original);
+    expect(getToasts().every(({ kind }) => kind === "error")).toBe(true);
+  });
+
+  it("doesn't keep what the database refused", async () => {
+    expect(await save(async () => ({ data: null, error: { message: "boom" } }))).toMatchObject({ ok: false, error: "boom" });
+    expect(outbox.kept).toEqual([]);
   });
 });

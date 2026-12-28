@@ -9,6 +9,7 @@ import { runMutation, type DbResult } from "@/lib/mutate";
 import { createNoteSaver, type NoteDb, type NoteDraft, type NoteReply, type NoteSaver, type OpenNote } from "@/lib/noteSaver";
 import { draftNote, NOTE_SELECT, notesKey, withNote, type Note } from "@/lib/notes";
 import type { NoteText } from "@/lib/noteText";
+import { isOnlyHere, subscribeChanges } from "@/lib/offline/outbox";
 import { newClientId } from "@/lib/offline/queue";
 import { savedRowsEpoch } from "@/lib/savedRows";
 import { explainDbError, sessionProblem } from "@/lib/sessionProblem";
@@ -149,7 +150,8 @@ function start(userId: string, draft: NoteDraft, isOpen: boolean): NoteSaver {
   const saver = createNoteSaver({
     draft,
     db: noteDb(userId),
-    offline: () => (navigator.onLine === false ? OFFLINE.message : null),
+    // A note that still waits to be added can't be found there, which looks like deleted.
+    offline: () => (navigator.onLine === false || isOnlyHere("notes", id) ? OFFLINE.message : null),
     keep: (kept) => keepDraft(userId, id, kept, epoch),
     onChange: () => changed(id),
   });
@@ -227,6 +229,8 @@ if (typeof window !== "undefined") {
   const flushAll = () => Object.keys(entries).forEach((id) => void entries[id]?.saver.flush());
   window.addEventListener("online", flushAll);
   window.addEventListener("offline", flushAll);
+  // The note may have been added by now.
+  subscribeChanges(flushAll);
   // The phone may close the app any time after this.
   window.addEventListener("pagehide", flushAll);
   document.addEventListener("visibilitychange", () => {

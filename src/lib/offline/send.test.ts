@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { NewChange } from "./changes";
 import type { QueuedCapture } from "./queue";
 
 const db = vi.hoisted(() => ({ rows: [] as Record<string, unknown>[], fail: null as { message: string; code?: string } | null, deleted: vi.fn() }));
 const store = vi.hoisted(() => ({ items: {} as Record<string, unknown> }));
+const outbox = vi.hoisted(() => ({ changes: [] as NewChange[], works: true }));
 const ai = vi.hoisted(() => ({ apply: vi.fn(), parse: vi.fn() }));
 
 vi.mock("@/lib/supabase/client", () => ({
@@ -19,6 +21,10 @@ vi.mock("@/lib/supabase/client", () => ({
 vi.mock("@/lib/taskActions", () => ({ normalizePatch: (_: unknown, patch: object) => patch, syncCalendar: vi.fn(), taskKeys: () => [], deleteTask: db.deleted }));
 vi.mock("@/lib/ai/apply", () => ({ applyAiResult: ai.apply }));
 vi.mock("@/lib/ai/client", () => ({ blobToBase64: async () => "", requestAiParse: ai.parse }));
+vi.mock("./outbox", () => ({
+  mustWait: () => false,
+  keepChanges: async (changes: NewChange[]) => (outbox.works && outbox.changes.push(...changes), outbox.works),
+}));
 vi.mock("./storage", () => ({
   queueAvailable: () => true,
   idbStorage: {
@@ -38,6 +44,8 @@ beforeEach(() => {
   db.fail = null;
   db.deleted.mockReset().mockResolvedValue(true);
   store.items = {};
+  outbox.changes = [];
+  outbox.works = true;
   ai.apply.mockReset();
   ai.parse.mockReset();
   vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
@@ -51,25 +59,34 @@ describe("capture", () => {
     expect(db.deleted).toHaveBeenCalledWith("u", expect.objectContaining({ title: "Milk" }));
   });
 
-  it("waits on the device without a connection, once", async () => {
+  it("waits with the other changes without a connection, under the id it will have", async () => {
     db.fail = { message: "TypeError: Failed to fetch" };
     const saved = await capture(milk);
     expect(saved.result).toBe("queued");
-    expect(waiting()).toHaveLength(1);
-    expect(await saved.undo()).toBe(true);
+    const [change] = outbox.changes;
+    expect(outbox.changes).toMatchObject([
+      { kind: "add", table: "tasks", values: { title: "Milk", status: "todo", client_id: change.rowId, recurrence_rule: "daily" } },
+    ]);
     expect(waiting()).toHaveLength(0);
-    expect(db.deleted).not.toHaveBeenCalled();
+    // Deleting it works offline too, and waits behind it.
+    expect(await saved.undo()).toBe(true);
+    expect(db.deleted).toHaveBeenCalledWith("u", expect.objectContaining({ id: change.rowId }));
   });
 
-  it("takes back what was sent in the meantime", async () => {
-    db.fail = { message: "Failed to fetch" };
-    const saved = await capture(milk);
-    db.fail = null;
-    const [item] = waiting();
-    expect(await sendCapture(item)).toBe("ok");
-    store.items = {};
-    await saved.undo();
-    expect(db.deleted).toHaveBeenCalledTimes(1);
+  it("doesn't even ask while the device is offline, and says so when it can't wait either", async () => {
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    const note = { kind: "inbox", userId: "u", body: "Idea", suggestedType: "note", source: "typed" } as const;
+    expect(await captureOrQueue(note)).toBe("queued");
+    expect(outbox.changes).toMatchObject([{ kind: "add", table: "inbox_items", values: { body: "Idea", state: "inbox" } }]);
+    expect(db.rows).toHaveLength(0);
+    outbox.works = false;
+    expect(await captureOrQueue(note)).toBe("failed");
+  });
+
+  it("still sends a task that an older version of the app left in the queue", async () => {
+    const old: QueuedCapture = { ...milk, clientId: "c1", createdAt: 0, attempts: 0, nextAttemptAt: 0 };
+    expect(await sendCapture(old)).toBe("ok");
+    expect(db.rows).toMatchObject([{ id: "c1", client_id: "c1", title: "Milk" }]);
   });
 
   it("treats a duplicate as saved and other errors as failed", async () => {
