@@ -73,3 +73,22 @@ test("a task that was added offline can be changed and deleted before it is sent
   await expect(note(page)).toBeEmpty();
   expect(otherProblems(problems)).toEqual([]);
 });
+
+test("changes are sent as soon as the server answers, also when the browser never noticed it was gone", async ({ page, server, problems }) => {
+  const paper = () => server.db.tables.tasks.find((row) => row.title === "Buy printer paper")!;
+  const finish = page.getByRole("button", { name: "Finish Buy printer paper" });
+  await open(page, "/tasks");
+  // Like Wi-Fi without internet: there is a network, so no "online" event follows either.
+  server.isOffline = true;
+  await finish.click();
+  await expect(finish).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Finish Call the bank" })).toBeVisible();
+  await expect(finish).toHaveCount(0);
+  expect(paper().status).toBe("todo");
+  server.isOffline = false;
+  await expect.poll(() => paper().status).toBe("done");
+  await expect(note(page)).toBeEmpty();
+  await expect(finish).toHaveCount(0);
+  expect(otherProblems(problems)).toEqual([]);
+});

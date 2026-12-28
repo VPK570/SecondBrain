@@ -4,7 +4,7 @@ import { useCallback, useMemo } from "react";
 import useSWR, { type KeyedMutator } from "swr";
 import { toLoadError, type DbError, type LoadError } from "@/lib/dbError";
 import { withChanges } from "@/lib/offline/changes";
-import { useWaitingChanges } from "@/lib/offline/outbox";
+import { databaseAnswered, useWaitingChanges } from "@/lib/offline/outbox";
 import { readSavedRows, savedRowsEpoch, writeSavedRows } from "@/lib/savedRows";
 import { explainDbError, sessionProblem } from "@/lib/sessionProblem";
 
@@ -65,6 +65,7 @@ export async function fetchRows<T>(key: string, load: () => PromiseLike<LoadResu
     if (problem) throw problem;
   }
   writeSavedRows(key, result.data, startedAt);
+  databaseAnswered();
   return result.data;
 }
 

@@ -125,6 +125,25 @@ export function subscribeChanges(listener: () => void) {
   };
 }
 
+const onAnswer = new Set<() => void>();
+
+/**
+ * Call it when the database has answered. Browsers don't always say that the
+ * connection is back, for example on Wi-Fi that had no internet for a while.
+ * Then a list that loads again is the first sign of it.
+ */
+export function databaseAnswered() {
+  if (waiting.length) onAnswer.forEach((listener) => listener());
+}
+
+/** Calls back when the database answers while something waits. */
+export function subscribeAnswers(listener: () => void) {
+  onAnswer.add(listener);
+  return () => {
+    onAnswer.delete(listener);
+  };
+}
+
 /** The waiting changes, for drawing them into a list. */
 export function useWaitingChanges(): Change[] {
   return useSyncExternalStore(subscribeChanges, waitingChanges, () => NONE);

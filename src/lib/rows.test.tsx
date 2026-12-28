@@ -14,8 +14,9 @@ vi.mock("@/lib/supabase/client", () => ({
   }),
 }));
 
-const outbox = vi.hoisted(() => ({ waiting: [] as unknown[] }));
+const outbox = vi.hoisted(() => ({ waiting: [] as unknown[], answered: vi.fn() }));
 vi.mock("@/lib/offline/outbox", () => ({
+  databaseAnswered: outbox.answered,
   useWaitingChanges: () => outbox.waiting,
   mustWait: () => false,
   keepChanges: async () => false,
@@ -41,6 +42,7 @@ beforeEach(() => {
   auth.session = { user: { id: "u1" } };
   auth.error = null;
   outbox.waiting = [];
+  outbox.answered.mockClear();
 });
 
 describe("fetchRows", () => {
@@ -56,6 +58,13 @@ describe("fetchRows", () => {
       migration: "011_recurrence.sql",
     });
     expect(readSavedRows("k")).toEqual([{ id: "old" }]);
+  });
+
+  it("tells what waits that the database answered, but not after an error", async () => {
+    await expect(fetchRows("k", async () => ({ data: null, error: { message: "Failed to fetch" } }))).rejects.toMatchObject({ kind: "offline" });
+    expect(outbox.answered).not.toHaveBeenCalled();
+    await fetchRows("k", async () => ok("1"));
+    expect(outbox.answered).toHaveBeenCalledTimes(1);
   });
 
   it("treats no data without an error as a failure", async () => {

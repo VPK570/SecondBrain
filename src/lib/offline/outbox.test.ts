@@ -89,6 +89,20 @@ describe("changes that wait", () => {
     await expect(opening).resolves.toBeUndefined();
   });
 
+  it("hear about an answer of the database only while something waits", async () => {
+    const outbox = await open();
+    const heard = vi.fn();
+    const stop = outbox.subscribeAnswers(heard);
+    outbox.databaseAnswered();
+    expect(heard).not.toHaveBeenCalled();
+    await outbox.keepChanges([change("One")]);
+    outbox.databaseAnswered();
+    expect(heard).toHaveBeenCalledTimes(1);
+    stop();
+    outbox.databaseAnswered();
+    expect(heard).toHaveBeenCalledTimes(1);
+  });
+
   it("reach the other tabs", async () => {
     const tabs: { onmessage?: () => void }[] = [];
     vi.stubGlobal(

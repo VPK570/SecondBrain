@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { toast } from "@/lib/toast";
 import { flushQueue } from "@/lib/offline/queue";
-import { subscribeChanges, waitingChanges } from "@/lib/offline/outbox";
+import { subscribeAnswers, subscribeChanges, waitingChanges } from "@/lib/offline/outbox";
 import { idbStorage, queueAvailable } from "@/lib/offline/storage";
 import { sendCapture } from "@/lib/offline/send";
 import { sendChanges } from "@/lib/offline/sendChanges";
@@ -56,10 +56,12 @@ export function OfflineSync() {
     document.addEventListener("visibilitychange", onVisible);
     const timer = setInterval(flush, RETRY_EVERY_MS);
     // Something had to wait although there is a connection, for example behind an earlier change.
-    const unsubscribe = subscribeChanges(() => void (waitingChanges().length && flush()));
+    const stopChanges = subscribeChanges(() => void (waitingChanges().length && flush()));
+    const stopAnswers = subscribeAnswers(flush);
     flush();
     return () => {
-      unsubscribe();
+      stopChanges();
+      stopAnswers();
       window.removeEventListener("online", flush);
       document.removeEventListener("visibilitychange", onVisible);
       clearInterval(timer);
