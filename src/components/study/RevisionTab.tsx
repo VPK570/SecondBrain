@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { Empty, Pill, type Kind } from "@/components/retro";
 import { dayKey } from "@/lib/dates";
 import type { Subject, Topic } from "@/lib/queries";
-import { getTopicsByPriority } from "@/lib/smartRevision";
+import { getTopicsByPriority, REVIEW_FROM } from "@/lib/smartRevision";
 import { daysBetween } from "@/lib/timeline";
 import { daysText, studiedText } from "./studyFacts";
 import type { OpenEdit } from "./StudySheet";
@@ -43,7 +43,7 @@ export function RevisionTab({ subjects, topics, now, onEdit }: RevisionTabProps)
       ),
     [topics, subjects]
   );
-  const dueForReview = ranked.filter((t) => t.score > 0.01).length;
+  const dueForReview = ranked.filter((t) => t.score > REVIEW_FROM).length;
 
   if (!ranked.length) return <Empty mon="tock">Add topics to your subjects, and this shows which one to study first.</Empty>;
 

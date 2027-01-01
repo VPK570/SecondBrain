@@ -105,9 +105,10 @@ export function parseQuickAdd(
     hasTime = r.start.isCertain("hour");
     dueDate = hasTime ? timedValue(date) : toLocalDateString(date);
     dueText = r.text;
-    text = text.slice(0, r.index) + " " + text.slice(r.index + r.text.length);
-    // Drop a dangling connector left behind: "call mom on" / "pay rent by" / "due".
-    text = text.replace(/\s+(on|by|at|due|for)\s*$/i, " ");
+    // The word that led to the date goes with it: "pay rent by", "submit form due", "due by".
+    // The same words elsewhere belong to the title.
+    const before = text.slice(0, r.index).replace(/(?:\s+due)?\s+(?:on|by|at|due|for)\s*$/i, "");
+    text = `${before} ${text.slice(r.index + r.text.length)}`;
   }
 
   const title = text.replace(/\s+/g, " ").trim();
