@@ -20,6 +20,7 @@ export const PAGES = [
   "/share",
   "/study",
   "/tasks",
+  "/week",
 ];
 
 /** The name is also in next.config.mjs, which answers from it, and in clearUserCaches(). */

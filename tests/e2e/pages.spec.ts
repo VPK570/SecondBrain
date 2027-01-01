@@ -14,6 +14,7 @@ const PAGES: [name: string, path: string, shows: string][] = [
   ["habits", "/habits", "Read 20 pages"],
   ["study", "/study", "Operating systems"],
   ["done", "/done", "Water the plants"],
+  ["week", "/week", "Renew library books"],
   ["inbox", "/inbox", "Look into cheap standing desks"],
   ["review", "/review", "Book train tickets"],
   ["settings", "/settings", "Google Calendar"],

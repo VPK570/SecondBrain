@@ -6,6 +6,7 @@ What has changed in Second Brain, newest first. The format follows [Keep a Chang
 
 ### Added
 
+- A Week page for a weekly review: what you finished, how your habits went, what slipped and what the next 7 days bring. Move or drop what slipped with one tap.
 - A home page of its own for laptops, with the whole day at a glance, and a full-screen focus timer ([#39](https://github.com/VPK570/SecondBrain/pull/39)).
 - Every page opens without internet ([#40](https://github.com/VPK570/SecondBrain/pull/40)). What you add, change, tick off or delete there waits on the device and is sent when you're back online.
 
