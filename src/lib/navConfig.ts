@@ -25,6 +25,7 @@ export const moreItems: NavItem[] = [
   { href: "/habits", label: "Habits", icon: "loop", hint: "Watch each habit grow" },
   { href: "/study", label: "Study", icon: "book", hint: "Subjects, sessions, deadlines" },
   { href: "/done", label: "Done", icon: "check", hint: "What you finished, and your crew" },
+  { href: "/week", label: "Week", icon: "calendar", hint: "What got done, what slipped, what is next" },
   { href: "/inbox", label: "Inbox", icon: "inbox", hint: "Things you saved to sort later" },
   { href: "/review", label: "Review", icon: "help", hint: "Items the app was not sure about" },
   { href: "/settings", label: "Settings", icon: "cog", hint: "Calendar, reminders, export" },

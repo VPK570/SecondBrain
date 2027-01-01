@@ -5,8 +5,17 @@ import { dayName } from "@/lib/taskWhen";
 
 const rangeText: Record<Range, string> = { today: "today", week: "this week", month: "this month" };
 
+interface DoneSummaryProps {
+  range: Range;
+  /** In words, when it isn't the current one: "last week". */
+  when?: string;
+  days: string[];
+  entries: DoneEntry[];
+  streak: string | null;
+}
+
 /** The big number, the bars per day and what they stand for. */
-export function DoneSummary({ range, days, entries, streak }: { range: Range; days: string[]; entries: DoneEntry[]; streak: string | null }) {
+export function DoneSummary({ range, when = rangeText[range], days, entries, streak }: DoneSummaryProps) {
   const tasks = countOf(entries, "task");
   const habits = countOf(entries, "habit");
   const key = (kind: "task" | "habit", text: string) => (
@@ -22,7 +31,7 @@ export function DoneSummary({ range, days, entries, streak }: { range: Range; da
         <span className="flex-1 font-pixel text-[25px] leading-[1.15]">
           finished
           <br />
-          {rangeText[range]}
+          {when}
         </span>
         <Mon name="tikk" size={84} />
       </div>

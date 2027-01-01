@@ -159,3 +159,13 @@ test.describe("when a list can't load", () => {
     expect(problems.splice(0).filter((text) => !text.includes("500"))).toEqual([]);
   });
 });
+
+test("the weekly review moves what slipped, and takes it back", async ({ page }) => {
+  await open(page, "/week");
+  const choices = page.getByRole("group", { name: "What to do with Renew library books" });
+  await choices.getByRole("button", { name: "Tomorrow" }).click();
+  await expect(page.getByText("1 task moved to tomorrow")).toBeVisible();
+  await expect(choices).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(choices).toBeVisible();
+});
