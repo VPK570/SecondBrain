@@ -32,6 +32,7 @@ const TABLES: Record<string, string> = {
   push_subscriptions: "015_push.sql",
   notes: "017_notes.sql",
   focus_sessions: "018_focus_sessions.sql",
+  event_reminders: "022_event_reminders.sql",
 };
 
 const COLUMNS: Record<string, string> = {
@@ -62,6 +63,7 @@ const COLUMNS: Record<string, string> = {
   "user_settings.last_brief_push_on": "015_push.sql",
   "user_settings.last_habit_push_on": "015_push.sql",
   "user_settings.phone_seen_at": "021_phone_reminders.sql",
+  "user_settings.event_lead_minutes": "022_event_reminders.sql",
 };
 
 /** Lets the app reach its tables. New Supabase projects don't allow that on their own. */

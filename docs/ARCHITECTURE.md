@@ -122,6 +122,8 @@ Habits that are put away have `archived_at` set (`020_habit_archive.sql`). `useH
 
 A task with a deadline is also an event in Google Calendar, named `[SB] …`. While the Android app is there to remind you itself, it notes the day in `user_settings.phone_seen_at` (`021_phone_reminders.sql`) and those events get no reminder of their own. Two weeks after the app was last seen, Google's reminders come back.
 
+The website's own notifications come from `POST /api/push/tick`, every 5 minutes. `src/lib/push/tick.ts` sends tasks, the brief and habits, and `events.ts` calendar events. Each one is claimed in the database before it is sent (`event_reminders` for events), so overlapping runs can't send it twice.
+
 ## The box behind the +
 
 `src/lib/smart/` understands simple sentences on the device: new tasks, notes and events, changes to what is there, and questions such as "when am I free?". It works offline and costs nothing. Only what it can't work out goes to `POST /api/ai/assist`. That includes several things in one go, which `split.ts` spots without needing commas. If the AI can't be reached, the app saves the parts itself, as long as each of them is something new.

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/brief/server", () => ({ getOrCreateBrief: vi.fn() }));
+vi.mock("./events", () => ({ remindOfEvents: vi.fn() }));
 vi.mock("./send", () => ({ sendToUser: vi.fn() }));
 
 import { dueReminders, reminderPayload } from "./tick";

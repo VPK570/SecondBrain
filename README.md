@@ -65,7 +65,7 @@ npm ci
 
 Create a new project in the [Supabase dashboard](https://supabase.com/dashboard) and open its **SQL Editor**.
 
-Run every file in [`docs/migrations`](docs/migrations) in number order, from `001_full_setup.sql` to `021_phone_reminders.sql`. Paste one file, run it, then go to the next. Supabase may ask you to confirm some of them, because they replace older rules and triggers. All files except 001 and 005 are safe to run again if you lose your place.
+Run every file in [`docs/migrations`](docs/migrations) in number order, from `001_full_setup.sql` to `022_event_reminders.sql`. Paste one file, run it, then go to the next. Supabase may ask you to confirm some of them, because they replace older rules and triggers. All files except 001 and 005 are safe to run again if you lose your place.
 
 Each table has Row Level Security, so a signed-in person can only reach their own rows.
 
