@@ -65,6 +65,15 @@ describe("parseQuickAdd", () => {
     expect(parseQuickAdd("Dentist on Monday", projects, NOW).title).toBe("Dentist");
   });
 
+  it.each([
+    ["pay rent by friday and email sam", "pay rent and email sam", local(2025, 12, 19)],
+    ["submit form due tomorrow with photo", "submit form with photo", local(2025, 12, 18)],
+    ["stand by me tomorrow", "stand by me", local(2025, 12, 18)],
+    ["prepare tomorrow what we asked for", "prepare what we asked for", local(2025, 12, 18)],
+  ])("removes only the connector next to the date in %s", (input, title, dueDate) => {
+    expect(parseQuickAdd(input, projects, NOW)).toMatchObject({ title, dueDate });
+  });
+
   it("parses priority tokens", () => {
     expect(parseQuickAdd("Fix bug !high", projects, NOW)).toMatchObject({ title: "Fix bug", priority: "high" });
     expect(parseQuickAdd("Fix bug !2", projects, NOW).priority).toBe("medium");
