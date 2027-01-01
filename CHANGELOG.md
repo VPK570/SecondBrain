@@ -18,6 +18,8 @@ What has changed in Second Brain, newest first. The format follows [Keep a Chang
 ### Fixed
 
 - Everything that uses AI works again: the **+** box, voice on the website, sorting the Inbox and the daily brief.
+- "What to study first" puts topics you haven't looked at for a while on top, not the one you just studied. Exams that are over no longer count ([#20](https://github.com/VPK570/SecondBrain/issues/20)).
+- Adding "pay rent by friday and email sam" no longer leaves a stray "by" in the title ([#21](https://github.com/VPK570/SecondBrain/issues/21)).
 
 ## 2026-12-27
 

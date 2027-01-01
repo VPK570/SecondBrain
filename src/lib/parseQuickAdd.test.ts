@@ -65,6 +65,19 @@ describe("parseQuickAdd", () => {
     expect(parseQuickAdd("Dentist on Monday", projects, NOW).title).toBe("Dentist");
   });
 
+  it("strips the connector when the date is in the middle", () => {
+    const title = (text: string) => parseQuickAdd(text, projects, NOW).title;
+    expect(title("pay rent by friday and email sam")).toBe("pay rent and email sam");
+    expect(title("submit form due tomorrow with photo")).toBe("submit form with photo");
+    expect(title("hand in essay due by friday !high")).toBe("hand in essay");
+  });
+
+  it("keeps the same words where they don't lead to the date", () => {
+    const title = (text: string) => parseQuickAdd(text, projects, NOW).title;
+    expect(title("stand by me tomorrow")).toBe("stand by me");
+    expect(title("tomorrow find out who the gift is for")).toBe("find out who the gift is for");
+  });
+
   it("parses priority tokens", () => {
     expect(parseQuickAdd("Fix bug !high", projects, NOW)).toMatchObject({ title: "Fix bug", priority: "high" });
     expect(parseQuickAdd("Fix bug !2", projects, NOW).priority).toBe("medium");
