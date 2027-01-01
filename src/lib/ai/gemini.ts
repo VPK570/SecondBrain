@@ -29,6 +29,8 @@ export interface ParseInput {
   projects: { id: string; title: string }[];
 }
 
+const SPEECH = `Speech has no commas, so start a new item at every new thing. A day said once at the start counts for every item that has no day of its own. People correct themselves while talking ("at 5, no wait, 6", "buy milk, actually bread", "forget the gym thing"): use only what they settled on, and leave out what they took back. Leave out fillers like "umm".`;
+
 export function buildPrompt(input: Pick<ParseInput, "localNow" | "projects">, hasAudio: boolean) {
   const projectList = input.projects.length
     ? input.projects.map((p) => `- ${p.id}: ${p.title}`).join("\n")
@@ -42,7 +44,7 @@ ${projectList}
 
 ${hasAudio ? "The input is a voice recording. First transcribe it verbatim into `transcript`." : "The input is text. Copy it unchanged into `transcript`."}
 
-Then split it into separate items. Speech has no commas, so start a new item at every new thing. A day said once at the start counts for every item that has no day of its own.
+Then split it into separate items. ${SPEECH}
 - type "task": something to do. "note": information to keep. "idea": a possibility to explore later.
 - title: short and imperative for tasks ("Email Sam the report"), max 120 chars, same language as the input.
 - details: anything useful that didn't fit the title, else "".
@@ -108,7 +110,7 @@ DATA>>>
 ${context.left ? `There are ${context.left} more things that aren't listed. If the answer may depend on them, say so.` : ""}
 
 kind:
-- "save": something new. Fill items, one for each separate thing. Speech has no commas, so start a new item at every new thing. A day said once at the start counts for every item that has no day of its own.
+- "save": something new. Fill items, one for each separate thing. ${SPEECH}
 - "change": change things from DATA. Fill changes. If they also ask for something new, fill items too.
 - "answer": a question. Fill answer (one short sentence, at most 120 characters) and lines (at most 6 short facts), using only DATA and the current date-time. Never guess about anything that isn't there: say you can't see it.
 - "unclear": you can't tell what they want, or several things in DATA match equally well. Put a short question in answer.

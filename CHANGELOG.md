@@ -12,6 +12,7 @@ What has changed in Second Brain, newest first. The format follows [Keep a Chang
 ### Changed
 
 - Say or type several things in one go, and each is saved on its own, also without commas. If the AI can't be reached, the app splits them itself.
+- "Umm" and "uhh" are left out. When you change your mind halfway ("at 5, no wait, 6"), the AI works out what you settled on, and nothing is saved or changed on a guess.
 - On Android, listening no longer stops at a short pause, if the phone's speech service allows it.
 
 ### Fixed
