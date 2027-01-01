@@ -2,6 +2,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isAllDayValue } from "@/lib/recurrence";
 import { getOrCreateBrief } from "@/lib/brief/server";
+import { remindOfEvents } from "./events";
 import { sendToUser, type PushPayload } from "./send";
 import { dailySlotDue, inQuietHours, localClock } from "./time";
 
@@ -34,6 +35,7 @@ export interface TickReport {
   reminders: number;
   briefs: number;
   habits: number;
+  events: number;
 }
 
 /** Pure: which tasks should be reminded about now for this user. */
@@ -71,7 +73,7 @@ async function claimDaily(db: SupabaseClient, userId: string, column: "last_brie
 }
 
 export async function runTick(db: SupabaseClient, now = new Date()): Promise<TickReport> {
-  const report: TickReport = { users: 0, reminders: 0, briefs: 0, habits: 0 };
+  const report: TickReport = { users: 0, reminders: 0, briefs: 0, habits: 0, events: 0 };
 
   const { data: subs, error: subsError } = await db.from("push_subscriptions").select("user_id");
   if (subsError) throw new Error(`Failed to read subscriptions: ${subsError.message}`);
@@ -165,6 +167,12 @@ export async function runTick(db: SupabaseClient, now = new Date()): Promise<Tic
     } catch (e) {
       // One user's failure must not stop the others.
       console.error(`push tick failed for a user: ${(e as Error).message}`);
+    }
+    // On its own and last: trouble at Google must not stop the rest.
+    try {
+      report.events += await remindOfEvents(db, userId, tz, now);
+    } catch (e) {
+      console.error(`event reminders failed for a user: ${(e as Error).message}`);
     }
   }
   return report;

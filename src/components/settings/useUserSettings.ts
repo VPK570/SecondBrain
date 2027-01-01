@@ -13,6 +13,8 @@ export interface UserSettings {
   brief_time: string;
   habit_nudge_time: string | null;
   reminder_lead_minutes: number;
+  /** Null when calendar events should not ring. */
+  event_lead_minutes: number | null;
   quiet_start: string | null;
   quiet_end: string | null;
 }
@@ -25,6 +27,7 @@ const DEFAULTS: UserSettings = {
   brief_time: "08:00",
   habit_nudge_time: "20:00",
   reminder_lead_minutes: 10,
+  event_lead_minutes: 10,
   quiet_start: null,
   quiet_end: null,
 };

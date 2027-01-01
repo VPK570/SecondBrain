@@ -28,8 +28,8 @@ const DEVICE_TEXT: Record<Device, string> = {
   checking: "Checking...",
   unsupported: "This browser can't show notifications.",
   "needs-install": "On iPhone, add Second Brain to your Home Screen first, then open it from there.",
-  off: "Tasks, your morning brief and habits.",
-  on: "Tasks, your morning brief and habits.",
+  off: "Tasks, calendar events, your morning brief and habits.",
+  on: "Tasks, calendar events, your morning brief and habits.",
 };
 
 /** The website's notifications. The Android app has its own, see PhoneReminders. */
@@ -93,6 +93,26 @@ export function WebReminders({ userId }: { userId: string }) {
           >
             {numberOptions(LEADS, settings.reminder_lead_minutes, leadText)}
           </Field>
+          {settings.google_calendar_connected && (
+            <SettingRow title="Calendar events" sub="From the calendars you show here.">
+              <OnOff
+                label="calendar event reminders"
+                on={settings.event_lead_minutes !== null}
+                onChange={(on) => void save({ event_lead_minutes: on ? 10 : null })}
+              />
+            </SettingRow>
+          )}
+          {settings.google_calendar_connected && settings.event_lead_minutes !== null && (
+            <Field
+              as="select"
+              label="Events ring"
+              className="max-w-[340px] py-4"
+              value={settings.event_lead_minutes}
+              onChange={(event) => void save({ event_lead_minutes: Number(event.target.value) })}
+            >
+              {numberOptions(LEADS, settings.event_lead_minutes, leadText)}
+            </Field>
+          )}
           <SettingRow title="Morning brief" sub="What your day looks like.">
             <OnOff label="morning brief" on={settings.brief_push} onChange={(on) => void save({ brief_push: on })} />
           </SettingRow>
